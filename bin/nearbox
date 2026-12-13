@@ -31,6 +31,10 @@ STATE="$HOME/.config/nearbox"
 SHIM="$HOME/.local/bin/docent"
 PORT="${NEARBOX_AGENT_PORT:-38540}"
 MARK="# (nearbox|warp)-docent-shim" # warp: installed before the rename
+# Docent (1.0.105 on) reads this and talks to the agent it names, from any
+# shell; the shim stays for older versions.
+AGENT_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/docent/agent"
+AGENT_MARK="# nearbox-agent"
 cd "$DIR"
 
 # Move state from before the rename (~/.config/warp) and refresh its docent shim.
@@ -94,8 +98,27 @@ real_docent() {
   done < <(type -ap docent)
 }
 
+# Point docent at the box: the agent file, unless someone else's is there.
+write_agent_file() {
+  if [ -e "$AGENT_FILE" ] && ! grep -q "^$AGENT_MARK" "$AGENT_FILE"; then
+    echo "$AGENT_FILE exists and isn't nearbox's; leaving it alone." >&2
+    return
+  fi
+  mkdir -p "$(dirname "$AGENT_FILE")"
+  {
+    echo "$AGENT_MARK: written by 'nearbox up', removed by 'nearbox down'"
+    echo "url=http://localhost:$PORT"
+    printf 'connect=cd %q && NEARBOX_AGENT_PORT=%q npx --no-install tsx src/forward.ts --detach\n' "$DIR" "$PORT"
+  } > "$AGENT_FILE"
+}
+
+remove_agent_file() {
+  if [ -f "$AGENT_FILE" ] && grep -q "^$AGENT_MARK" "$AGENT_FILE"; then rm -f "$AGENT_FILE"; fi
+}
+
 install_shim() {
   mkdir -p "$STATE" "$HOME/.local/bin"
+  write_agent_file
   local real; real="$(real_docent)"
   [ -n "$real" ] || { echo "No docent found on PATH; install it first: curl -fsSL https://smartloop.ai/install | sh" >&2; exit 1; }
   if [ -e "$SHIM" ] && ! grep -qE "$MARK" "$SHIM"; then
@@ -111,6 +134,7 @@ install_shim() {
 }
 
 remove_shim() {
+  remove_agent_file
   if [ -e "$SHIM" ] && grep -qE "$MARK" "$SHIM"; then rm -f "$SHIM"; echo "==> 'docent' is local again"; fi
   rm -f "$STATE/luxor.env"
 }
@@ -155,7 +179,7 @@ case "$cmd" in
 nearbox is up. Just run:  docent
 (already-open terminals may have the old docent cached: run 'hash -r' there first, or open a new one)
 (pick models with /models: they download on the box; no sign-in needed for local models)
-Bypass once with NEARBOX_LOCAL=1 docent. Pause with: nearbox stop   Remove everything: nearbox down
+Bypass once with DOCENT_LOCAL=1 docent. Pause with: nearbox stop   Remove everything: nearbox down
 EOF
     ;;
   down)
@@ -203,7 +227,8 @@ EOF
     tsx src/lifecycle.ts status
     luxor sandbox ssh --session "$(session_id)" 'export PATH="$HOME/.local/bin:$PATH"; gpushed status' 2>&1 | grep -E 'Status|No box|[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+' || true
     if healthy; then echo "tunnel: up (localhost:$PORT)"; else echo "tunnel: down"; fi
-    if [ -e "$SHIM" ] && grep -qE "$MARK" "$SHIM"; then echo "docent: GPU box (via shim)"; else echo "docent: local"; fi
+    if [ -f "$AGENT_FILE" ] && grep -q "^$AGENT_MARK" "$AGENT_FILE"; then echo "docent: GPU box ($AGENT_FILE)"
+    elif [ -e "$SHIM" ] && grep -qE "$MARK" "$SHIM"; then echo "docent: GPU box (via shim)"; else echo "docent: local"; fi
     ;;
   top) NEARBOX_GPUSHED="$(gpushed_bin)" tsx src/top.ts ;;
   forward) tsx src/forward.ts "$@" ;;

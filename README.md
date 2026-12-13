@@ -91,19 +91,20 @@ docent                                    # now runs on the GPU box
 
 `nearbox up` creates the sandbox if there's none, brings up the gpushed box,
 installs Docent there, starts its agent on port 38540, opens a background tunnel
-(laptop:38540 → sandbox → box), and installs a `docent` shim in
-`~/.local/bin`. From then on plain `docent` sets
-`SMARTLOOP_API_URL=http://localhost:38540` and runs the real binary. If the
-tunnel is down (reboot, box stopped), the shim reopens it first, starting the
-box if needed.
+(laptop:38540 → sandbox → box), and points Docent at the box: it writes
+`~/.config/docent/agent`, which Docent 1.0.105 and later reads, so plain
+`docent` uses the GPU box from any terminal, before the local agent. If the
+tunnel is down (reboot, box stopped), Docent reopens it first, starting the
+box if needed. For older Docent versions it also installs a `docent` shim in
+`~/.local/bin` that does the same through `SMARTLOOP_API_URL`.
 
-- `NEARBOX_LOCAL=1 docent`: run local Docent once.
+- `DOCENT_LOCAL=1 docent` (`NEARBOX_LOCAL=1` for the shim): run local Docent once.
 - `nearbox status`: sandbox, box, tunnel, and which Docent runs.
 - `nearbox stop`: pause. Local Docent again, `gpushed stop` (disk kept),
   sandbox paused; `nearbox up` resumes it.
 - `nearbox down`: remove everything. Deletes the GPU box and its disk,
   terminates the Luxor sandbox (and anything it was still running), closes
-  the tunnel, removes the `docent` shim, and stops any in-flight
+  the tunnel, removes Docent's agent file and the `docent` shim, and stops any in-flight
   `nearbox up`. Asks first; `nearbox down -y` skips the prompt.
 
 Each sandbox gets a random name (like `swift-otter-3f2a`; set

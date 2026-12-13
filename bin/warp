@@ -18,7 +18,9 @@
 # WARP_AGENT_PORT (38540), WARP_REPO.
 set -euo pipefail
 
-DIR="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+# WARP_HOME: the install folder by a path that survives upgrades (Homebrew sets
+# it to opt_libexec); otherwise wherever this script really lives.
+DIR="${WARP_HOME:-$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)}"
 STATE="$HOME/.config/warp"
 SHIM="$HOME/.local/bin/docent"
 PORT="${WARP_AGENT_PORT:-38540}"

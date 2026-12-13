@@ -63,7 +63,7 @@ prompts for what's missing:
 Run `nearbox` with no arguments to open the dashboard: one screen of logs
 (box agent, tunnel and command output; ↑/↓ or j/k, PgUp/PgDn, g/G to scroll)
 under a header with sandbox, box and tunnel state and, at its right, small
-live graphs of GPU util, VRAM, temperature and power, and the version. A bar
+live graphs of the box's CPU, GPU, GPU memory and power, and the version. A bar
 at the bottom lists the shortcuts (`[u] up  [s] stop …`). Keys run the commands;
 their output goes to the logs, and while one runs its newest line shows in
 the header:

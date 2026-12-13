@@ -414,10 +414,27 @@ function miniGraphs(gw: number): string[] {
 
 /** Log lines tinted by their source tag. */
 const LOG_COLORS: Record<string, number> = { agent: 32, tunnel: 36, gpu: 34, top: 90, nearbox: 35 };
-function tintLog(l: string): string {
-  if (/error|failed|✘|denied|refused/i.test(l)) return c(31, l);
+function logColor(l: string): number {
+  if (/error|failed|✘|denied|refused/i.test(l)) return 31;
   const tag = l.match(/^\[(\w+)\]/)?.[1] ?? "";
-  return c(LOG_COLORS[tag] ?? 33, l); // nearbox command output: yellow
+  return LOG_COLORS[tag] ?? 33; // nearbox command output: yellow
+}
+
+/** A log line as screen rows `w` wide: long lines wrap, continuations indented. */
+function wrapLog(l: string, w: number): string[] {
+  const color = logColor(l);
+  const rows: string[] = [];
+  let rest = l, width = w;
+  while (rest.length > width) {
+    // Break at the last space that keeps at least half the row; else mid-word.
+    let cut = rest.lastIndexOf(" ", width);
+    if (cut < width / 2) cut = width;
+    rows.push(rest.slice(0, cut));
+    rest = rest.slice(cut).trimStart();
+    width = Math.max(1, w - 2);
+  }
+  rows.push(rest);
+  return rows.map((r, i) => " " + c(color, (i ? "  " : "") + r));
 }
 
 const last = (k: string) => series[k].at(-1) ?? 0;
@@ -521,13 +538,14 @@ function render(): void {
   } else {
     // An up in progress shows its steps above the logs, on the same screen.
     if (splash) renderSteps(out, W);
-    // Every row between the header and the footer holds log lines.
-    const rows = Math.max(1, H - out.length - 1);
-    const end = logs.length - logView.back;
-    const shown = logs.slice(Math.max(0, end - rows), end);
-    for (const l of shown) out.push(" " + tintLog(l.slice(0, W - 2)));
-    const wait = preparingLogs();
-    if (wait && !logView.back && out.length < H - 1) out.push(" " + c(33, SPIN[Math.floor(Date.now() / 100) % SPIN.length]) + " " + dim(wait));
+    // Every row between the header and the footer holds log lines, newest at
+    // the bottom; long lines wrap rather than being cut off.
+    const wait = logView.back ? undefined : preparingLogs();
+    const rows = Math.max(1, H - out.length - 1 - (wait ? 1 : 0));
+    let shown: string[] = [];
+    for (let i = logs.length - logView.back - 1; i >= 0 && shown.length < rows; i--) shown = [...wrapLog(logs[i], W - 2), ...shown];
+    out.push(...shown.slice(-rows));
+    if (wait) out.push(" " + c(33, SPIN[Math.floor(Date.now() / 100) % SPIN.length]) + " " + dim(wait));
   }
   const footer = picker
     ? c(46, c(30, " pick a GPU plan: ↑/↓ Enter · Esc cancel "))

@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tapetum: Docent on a cloud GPU, as if it were local</title>
+<meta name="description" content="tapetum runs Docent's agent and models on a cloud GPU and keeps docent on your machine working as if it were local. One command up, one command down.">
+<meta property="og:title" content="tapetum">
+<meta property="og:description" content="Docent on a cloud GPU, as if it were local. One command up, one command down.">
+<meta name="theme-color" content="#0b0d12">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<style>
+  :root {
+    --bg: #0b0d12;
+    --bg-2: #11141b;
+    --card: #141823;
+    --line: #232838;
+    --ink: #e8e6df;
+    --dim: #9198a8;
+    --faint: #5c6376;
+    --eye: #f2c14e;
+    --eye-2: #9be37a;
+    --glow: rgba(242, 193, 78, 0.35);
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.6 var(--sans); -webkit-font-smoothing: antialiased;
+    background-image:
+      radial-gradient(ellipse 60% 40% at 50% -5%, rgba(242,193,78,0.10), transparent 70%),
+      radial-gradient(circle at 1px 1px, rgba(255,255,255,0.035) 1px, transparent 0);
+    background-size: auto, 22px 22px;
+  }
+  a { color: var(--eye); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code, pre { font-family: var(--mono); }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+
+  nav { display: flex; align-items: center; justify-content: space-between; padding: 22px 0; }
+  .brand { display: flex; align-items: center; gap: 10px; font: 600 17px var(--mono); color: var(--ink); }
+  .brand:hover { text-decoration: none; }
+  nav .links { display: flex; gap: 22px; font-size: 14px; }
+  nav .links a { color: var(--dim); }
+  nav .links a:hover { color: var(--ink); text-decoration: none; }
+
+  /* hero */
+  .hero { padding: 64px 0 40px; text-align: center; }
+  .eyes { display: inline-flex; gap: 34px; margin-bottom: 30px; }
+  .eye {
+    width: 96px; height: 52px; overflow: visible;
+    filter: drop-shadow(0 0 10px var(--glow)) drop-shadow(0 0 34px rgba(242,193,78,0.18));
+    transform-origin: 50% 50%; animation: blink 6s infinite;
+  }
+  .eye.right { transform: scaleX(-1); animation-name: blink-r; }
+  @keyframes blink-r { 0%, 92%, 100% { transform: scaleX(-1) scaleY(1); } 95% { transform: scaleX(-1) scaleY(0.06); } }
+  @keyframes blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.06); } }
+  @media (prefers-reduced-motion: reduce) { .eye { animation: none; } }
+
+  .ascii {
+    display: inline-block; text-align: left; margin: 0 auto 26px; color: var(--eye);
+    font: 18px/1 var(--mono); white-space: pre; text-shadow: 0 0 8px rgba(242,193,78,0.3);
+    max-width: 100%; overflow-x: auto;
+  }
+  h1 { font-size: clamp(32px, 5vw, 52px); line-height: 1.1; margin: 0 0 16px; letter-spacing: -0.02em; }
+  h1 em { font-style: normal; color: var(--eye); }
+  .lede { color: var(--dim); font-size: 19px; max-width: 640px; margin: 0 auto 34px; }
+
+  .install {
+    display: inline-flex; align-items: center; gap: 14px; background: var(--card);
+    border: 1px solid var(--line); border-radius: 12px; padding: 12px 12px 12px 20px;
+    font: 15px var(--mono); max-width: 100%;
+  }
+  .install .p { color: var(--faint); user-select: none; }
+  .install code { white-space: nowrap; overflow-x: auto; }
+  button.copy {
+    font: 600 13px var(--sans); color: #1a1406; background: var(--eye); border: 0;
+    border-radius: 8px; padding: 8px 14px; cursor: pointer;
+  }
+  button.copy:hover { filter: brightness(1.08); }
+  .alt { color: var(--faint); font-size: 14px; margin-top: 14px; }
+
+  /* sections */
+  section { padding: 56px 0; border-top: 1px solid var(--line); }
+  h2 { font-size: 28px; margin: 0 0 10px; letter-spacing: -0.01em; }
+  .sub { color: var(--dim); margin: 0 0 30px; max-width: 680px; }
+
+  .flow { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; gap: 14px; align-items: stretch; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
+  .node .k { font: 12px var(--mono); color: var(--faint); text-transform: uppercase; letter-spacing: .08em; }
+  .node .t { font-weight: 600; margin: 6px 0 4px; }
+  .node .d { color: var(--dim); font-size: 14px; }
+  .node.hot { border-color: rgba(242,193,78,0.45); box-shadow: 0 0 30px -8px var(--glow); }
+  .arrow { align-self: center; color: var(--eye); font: 13px var(--mono); text-align: center; }
+  .arrow span { display: block; color: var(--faint); font-size: 11px; }
+
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 560px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; }
+  .card h3 { margin: 0 0 8px; font-size: 17px; }
+  .card p { margin: 0; color: var(--dim); font-size: 15px; }
+  .card code { color: var(--eye-2); font-size: 14px; }
+
+  .term {
+    background: #07080c; border: 1px solid var(--line); border-radius: var(--radius);
+    overflow: hidden; box-shadow: 0 20px 60px -20px rgba(0,0,0,.6);
+  }
+  .term .bar { display: flex; gap: 7px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  .term .bar i { width: 11px; height: 11px; border-radius: 50%; background: #2a2f3d; }
+  .term pre { margin: 0; padding: 20px 22px; font-size: 14px; line-height: 1.75; overflow-x: auto; color: var(--ink); }
+  .term .c { color: var(--faint); }
+  .term .p { color: var(--eye); }
+
+  .keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 18px; }
+  .key { display: flex; gap: 10px; align-items: center; color: var(--dim); font-size: 14px; }
+  kbd {
+    font: 600 13px var(--mono); color: var(--ink); background: var(--bg-2); border: 1px solid var(--line);
+    border-bottom-width: 2px; border-radius: 6px; padding: 2px 8px; min-width: 26px; text-align: center;
+  }
+
+  .name { display: grid; grid-template-columns: 1fr 1.3fr; gap: 40px; align-items: center; }
+  .name blockquote { margin: 0; font-size: 22px; line-height: 1.45; color: var(--ink); }
+  .name blockquote b { color: var(--eye); font-weight: 600; }
+  .name p { color: var(--dim); }
+
+  .reqs { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
+  .req { border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-size: 14px; color: var(--dim); }
+  .req a { color: var(--ink); }
+
+  footer { border-top: 1px solid var(--line); padding: 32px 0 48px; color: var(--faint); font-size: 14px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+  footer a { color: var(--dim); }
+
+  @media (max-width: 760px) {
+    .flow { grid-template-columns: 1fr; }
+    .arrow { transform: rotate(90deg); padding: 4px 0; }
+    .arrow span { display: none; }
+    .name { grid-template-columns: 1fr; gap: 16px; }
+    nav .links a.hide-sm { display: none; }
+    .ascii { font-size: 10px; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <radialGradient id="iris-g" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#fff3c4"/><stop offset=".35" stop-color="#f2c14e"/>
+      <stop offset=".8" stop-color="#c98a12"/><stop offset="1" stop-color="#6b4a08"/>
+    </radialGradient>
+    <clipPath id="lid-c"><path d="M4 32 Q60 -10 116 32 Q60 74 4 32 Z"/></clipPath>
+    <g id="cateye">
+      <g clip-path="url(#lid-c)">
+        <rect width="120" height="64" fill="#1a1405"/>
+        <circle cx="60" cy="32" r="27" fill="url(#iris-g)"/>
+        <path d="M60 6 Q69 32 60 58 Q51 32 60 6 Z" fill="#07080b"/>
+        <ellipse cx="70" cy="21" rx="4.5" ry="3.2" fill="#fffbe8" opacity=".9"/>
+      </g>
+      <path d="M4 32 Q60 -10 116 32 Q60 74 4 32 Z" fill="none" stroke="#f2c14e" stroke-opacity=".5" stroke-width="1.5"/>
+    </g>
+  </defs>
+</svg>
+<div class="wrap">
+  <nav>
+    <a class="brand" href="#"><img src="favicon.svg" width="24" height="24" alt="">tapetum</a>
+    <div class="links">
+      <a class="hide-sm" href="#how">How it works</a>
+      <a class="hide-sm" href="#use">Use it</a>
+      <a href="https://github.com/smartloop-labs/tapetum">GitHub</a>
+    </div>
+  </nav>
+
+  <header class="hero">
+    <div class="eyes" aria-hidden="true"><svg class="eye" viewBox="0 0 120 64" aria-hidden="true"><use href="#cateye"/></svg><svg class="eye right" viewBox="0 0 120 64" aria-hidden="true"><use href="#cateye"/></svg></div>
+    <div><pre class="ascii" aria-label="tapetum">█▄         ▄█
+███▄▄▄▄▄▄▄███   ▀▀█▀▀ ▄▀▀▀▄ █▀▀▀▄ █▀▀▀▀ ▀▀█▀▀ █   █ █▄ ▄█
+█▀ ▄ ▀█▀ ▄ ▀█     █   █▀▀▀█ █▀▀▀  █▀▀▀    █   █   █ █ ▀ █
+██▄▄▄███▄▄▄██     ▀   ▀   ▀ ▀     ▀▀▀▀▀   ▀    ▀▀▀  ▀   ▀
+ ▀████▄████▀
+    ▀▀▀▀▀</pre></div>
+    <h1>Docent on a cloud GPU,<br><em>as if it were local.</em></h1>
+    <p class="lede">tapetum runs Docent's agent and models on a GPU box in the cloud, and keeps plain <code>docent</code> on your machine pointed at it. One command up, one command down.</p>
+    <div class="install">
+      <span class="p">$</span><code id="cmd">brew install smartloop-labs/tap/tapetum</code>
+      <button class="copy" type="button" data-copy="brew install smartloop-labs/tap/tapetum">Copy</button>
+    </div>
+    <div class="alt">or from source: <code>git clone https://github.com/smartloop-labs/tapetum</code></div>
+  </header>
+
+  <section id="how">
+    <h2>How it works</h2>
+    <p class="sub">Your terminal stays where it is. The heavy lifting moves to a GPU you rent only while you use it, reached through a small always-on relay.</p>
+    <div class="flow">
+      <div class="node">
+        <div class="k">your machine</div>
+        <div class="t">docent</div>
+        <div class="d">The UI you already use. Reads Docent's agent file and talks to the box.</div>
+      </div>
+      <div class="arrow">──▶<span>tunnel</span></div>
+      <div class="node">
+        <div class="k">Luxor sandbox</div>
+        <div class="t">always-on relay</div>
+        <div class="d">Cheap, no GPU. Drives the box headlessly and holds the tunnel.</div>
+      </div>
+      <div class="arrow">──▶<span>ssh</span></div>
+      <div class="node hot">
+        <div class="k">cloud GPU box</div>
+        <div class="t">Docent agent + models</div>
+        <div class="d">L4, A100 and more. Models download here, not on your laptop.</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="use">
+    <h2>Four commands</h2>
+    <p class="sub">tapetum signs you in, creates the sandbox, brings up the box, installs Docent there, opens the tunnel and points your local <code>docent</code> at it.</p>
+    <div class="term">
+      <div class="bar"><i></i><i></i><i></i></div>
+<pre><span class="p">$</span> tapetum up            <span class="c"># or pick the GPU: tapetum up a100</span>
+<span class="p">$</span> docent                <span class="c"># runs on the GPU box</span>
+<span class="p">$</span> tapetum               <span class="c"># dashboard: GPU, traffic, logs</span>
+<span class="p">$</span> tapetum down          <span class="c"># delete the box and the sandbox</span></pre>
+    </div>
+    <div class="keys" aria-label="Dashboard keys">
+      <div class="key"><kbd>u</kbd> up</div>
+      <div class="key"><kbd>s</kbd> stop, disk kept</div>
+      <div class="key"><kbd>d</kbd> down</div>
+      <div class="key"><kbd>p</kbd> pick the GPU</div>
+      <div class="key"><kbd>f</kbd> reopen tunnel</div>
+      <div class="key"><kbd>L</kbd> login</div>
+    </div>
+  </section>
+
+  <section>
+    <h2>What you get</h2>
+    <p class="sub">Built to disappear: once it's up, you just use Docent.</p>
+    <div class="grid">
+      <div class="card"><h3>Plain <code>docent</code>, from any terminal</h3><p>tapetum writes Docent's agent file, so every shell uses the box. If the tunnel drops, Docent reopens it and starts the box first.</p></div>
+      <div class="card"><h3>Pick your GPU</h3><p><code>tapetum up a100</code>, or press <kbd>p</kbd> in the dashboard to choose from the available GPUs with price and availability.</p></div>
+      <div class="card"><h3>A live dashboard</h3><p>One screen: logs from the agent and tunnel, the steps of <code>up</code> as they happen, and small graphs of the box's CPU, GPU, memory and power.</p></div>
+      <div class="card"><h3>Pause or remove</h3><p><code>tapetum stop</code> keeps the disk and pauses the sandbox. <code>tapetum down</code> deletes everything, and only the sandboxes this machine created.</p></div>
+      <div class="card"><h3>No sign-in for local models</h3><p>The agent on the box runs local models without a Smartloop sign-in. Use <code>/login</code> in Docent only for cloud features.</p></div>
+      <div class="card"><h3>Bypass any time</h3><p><code>DOCENT_LOCAL=1 docent</code> runs your local Docent once, without touching the box.</p></div>
+    </div>
+  </section>
+
+  <section class="name">
+    <blockquote>The <b>tapetum</b> is the mirror behind a cat's eye that lets it see in the dark.</blockquote>
+    <p>tapetum is the GPU behind your <code>docent</code>. You don't see it, but it does the heavy lifting, and it's only there while you need it.</p>
+  </section>
+
+  <section>
+    <h2>Before you start</h2>
+    <p class="sub">Three things on your side, and one bill:</p>
+    <div class="reqs">
+      <span class="req"><a href="https://app.luxor.ai">Luxor CLI</a>, signed in</span>
+      <span class="req"><a href="https://smartloop.ai">Docent</a> on this machine</span>
+      <span class="req">Credit in your <a href="https://smartloop.ai">Smartloop</a> account: one bill for the GPU and everything else</span>
+      <span class="req">Node.js (Homebrew installs it)</span>
+    </div>
+  </section>
+
+  <footer>
+    <span>tapetum · by <a href="https://smartloop.ai">Smartloop</a> · Apache-2.0</span>
+    <span><a href="https://github.com/smartloop-labs/tapetum">GitHub</a> · <a href="https://github.com/smartloop-labs/tapetum#readme">Docs</a></span>
+  </footer>
+</div>
+<script>
+  document.querySelectorAll("button.copy").forEach((b) => b.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = "Copied"; }
+    catch { b.textContent = "Select ⌘C"; }
+    setTimeout(() => (b.textContent = "Copy"), 1600);
+  }));
+</script>
+</body>
+</html>

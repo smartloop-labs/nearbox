@@ -4,8 +4,9 @@
 #   nearbox          dashboard (TUI): graphs; l logs; keys run up/stop/down/login
 #   nearbox login    sign in once: Luxor (sandbox) and gpushed (GPU box);
 #                    Docent on the box needs no sign-in for local models
-#   nearbox up       sandbox -> gpushed box -> Docent + agent + models on the box
-#                    -> background tunnel -> plain `docent` now runs on the box
+#   nearbox up [plan]  sandbox -> gpushed box -> Docent + agent + models on the box
+#                    -> background tunnel -> plain `docent` now runs on the box;
+#                    plan picks the GPU (e.g. nearbox up a100; see gpushed plans)
 #   nearbox down     remove EVERYTHING: GPU box + its disk, Luxor sandbox, tunnel,
 #                    docent shim, in-flight runs (asks first; -y to skip)
 #   nearbox stop     pause instead: box stopped (disk kept), sandbox paused,
@@ -129,6 +130,11 @@ case "$cmd" in
     login_local
     ;;
   up)
+    # nearbox up a100: shortcut for GPUSHED_PLAN=a100 nearbox up.
+    if [ -n "${1:-}" ]; then
+      [[ "$1" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "Usage: nearbox up [plan]   (plans: gpushed plans)" >&2; exit 1; }
+      export GPUSHED_PLAN="$1"
+    fi
     [ -d node_modules ] || npm install --silent
     # In a terminal, show the splash: the TUI runs this same command with its
     # output piped (not a TTY), which lands in the plain path below.
@@ -202,5 +208,5 @@ EOF
   top) NEARBOX_GPUSHED="$(gpushed_bin)" tsx src/top.ts ;;
   forward) tsx src/forward.ts "$@" ;;
   diag) tsx src/diag.ts ;;
-  *) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; [ "$cmd" = help ] || exit 1 ;;
+  *) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; [ "$cmd" = help ] || exit 1 ;;
 esac

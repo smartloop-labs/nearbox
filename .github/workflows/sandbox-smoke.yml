@@ -21,7 +21,7 @@ jobs:
       - name: Smoke test pushed repo in a fresh sandbox
         env:
           LUXOR_API_KEY: ${{ secrets.LUXOR_API_KEY }}
-          WARP_REPO_URL: https://github.com/${{ github.repository }}
-          WARP_BRANCH: ${{ github.ref_name }}
+          NEARBOX_REPO_URL: https://github.com/${{ github.repository }}
+          NEARBOX_BRANCH: ${{ github.ref_name }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npm run smoke

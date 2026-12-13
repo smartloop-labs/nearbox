@@ -1,0 +1,208 @@
+#!/usr/bin/env bash
+# nearbox — Docent on a Luxor-sandbox-driven gpushed GPU box, used as if local.
+#
+#   nearbox          dashboard (TUI): graphs + logs; keys run up/stop/down/login
+#   nearbox login    sign in once: Luxor (sandbox), gpushed + Smartloop (same
+#                    account; GPU box and the box's Docent agent)
+#   nearbox up       sandbox -> gpushed box -> Docent + agent + models on the box
+#                    -> background tunnel -> plain `docent` now runs on the box
+#   nearbox down     remove EVERYTHING: GPU box + its disk, Luxor sandbox, tunnel,
+#                    docent shim, in-flight runs (asks first; -y to skip)
+#   nearbox stop     pause instead: box stopped (disk kept), sandbox paused,
+#                    docent local again; `nearbox up` resumes
+#   nearbox status   sandbox, box, tunnel and which docent `docent` runs
+#   nearbox forward  (re)open the background tunnel only
+#   nearbox diag     detailed sandbox/box diagnostics
+#
+# Env for `up`: GPUSHED_PLAN (l4), NEARBOX_MODELS (optional pre-download),
+# NEARBOX_AGENT_PORT (38540), NEARBOX_REPO.
+set -euo pipefail
+
+# Renamed from warp: old WARP_* settings still apply unless NEARBOX_* is set.
+for v in $(compgen -e | grep '^WARP_' || true); do
+  n="NEARBOX_${v#WARP_}"; [ -n "${!n:-}" ] || export "$n=${!v}"
+done
+
+# NEARBOX_HOME: the install folder by a path that survives upgrades (Homebrew sets
+# it to opt_libexec); otherwise wherever this script really lives.
+DIR="${NEARBOX_HOME:-$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)}"
+STATE="$HOME/.config/nearbox"
+SHIM="$HOME/.local/bin/docent"
+PORT="${NEARBOX_AGENT_PORT:-38540}"
+MARK="# (nearbox|warp)-docent-shim" # warp: installed before the rename
+cd "$DIR"
+
+# Move state from before the rename (~/.config/warp) and refresh its docent shim.
+if [ -d "$HOME/.config/warp" ] && [ ! -e "$STATE" ]; then
+  mv "$HOME/.config/warp" "$STATE"
+  if [ -f "$STATE/luxor.env" ]; then
+    sed -i.bak 's/^WARP_/NEARBOX_/' "$STATE/luxor.env" && rm -f "$STATE/luxor.env.bak"
+    grep -q "# warp-docent-shim" "$SHIM" 2>/dev/null && install -m755 "$DIR/bin/docent-shim" "$SHIM"
+  fi
+  echo "==> moved ~/.config/warp to ~/.config/nearbox (warp is now nearbox)" >&2
+fi
+
+tsx() { npx --no-install tsx "$@"; }
+SESSION_FILE="${NEARBOX_STATE_DIR:-$HOME/.config/nearbox}/luxor-session.json"
+session_id() { node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).sessionId)' "$SESSION_FILE"; }
+healthy() { curl -sf --max-time 3 "http://127.0.0.1:$PORT/health" >/dev/null; }
+
+gpushed_bin() { command -v gpushed || { [ -x "$HOME/.gpushed/gpushed" ] && echo "$HOME/.gpushed/gpushed"; } || true; }
+
+# Luxor + gpushed sign-ins live on this machine; the deploy copies the
+# gpushed one into the sandbox, which drives the box headlessly.
+login_local() {
+  if ! command -v luxor >/dev/null 2>&1; then
+    echo "Luxor CLI not found. Install it from https://app.luxor.ai, then rerun." >&2; exit 1
+  fi
+  if luxor auth token >/dev/null 2>&1 || [ -n "${LUXOR_API_KEY:-}" ]; then
+    echo "==> Luxor: signed in"
+  else
+    [ -t 0 ] || { echo "Error: not signed in to Luxor; press l (or run: nearbox login) first" >&2; exit 1; }
+    echo "==> Luxor: signing in"; luxor login
+  fi
+
+  local gp; gp="$(gpushed_bin)"
+  if [ -z "$gp" ]; then
+    echo "==> gpushed: installing"; curl -fsSL https://gpushed.dev/install.sh | bash
+    gp="$(gpushed_bin)"
+    [ -n "$gp" ] || { echo "gpushed install didn't land on PATH; open a new shell and rerun." >&2; exit 1; }
+  fi
+  if [ -s "$HOME/.gpushed/state/token" ]; then
+    echo "==> gpushed: signed in"
+  else
+    [ -t 0 ] || { echo "Error: not signed in to gpushed; press l (or run: nearbox login) first" >&2; exit 1; }
+    echo "==> gpushed: signing in with your Smartloop account"; "$gp" login
+    sync_gpushed_token
+  fi
+}
+
+# After a fresh `gpushed login`, give an existing sandbox the new token.
+sync_gpushed_token() {
+  [ -f "$SESSION_FILE" ] && [ -s "$HOME/.gpushed/state/token" ] || return 0
+  luxor sandbox ssh --session "$(session_id)" \
+    'umask 077; mkdir -p ~/.gpushed/state && cat > ~/.gpushed/state/token' < "$HOME/.gpushed/state/token" \
+    && echo "    copied the new gpushed sign-in to the sandbox" || true
+}
+
+real_docent() {
+  # First docent on PATH that isn't our shim.
+  local p
+  while IFS= read -r p; do
+    grep -qE "$MARK" "$p" 2>/dev/null || { echo "$p"; return; }
+  done < <(type -ap docent)
+}
+
+install_shim() {
+  mkdir -p "$STATE" "$HOME/.local/bin"
+  local real; real="$(real_docent)"
+  [ -n "$real" ] || { echo "No docent found on PATH; install it first: curl -fsSL https://smartloop.ai/install | sh" >&2; exit 1; }
+  if [ -e "$SHIM" ] && ! grep -qE "$MARK" "$SHIM"; then
+    echo "$SHIM exists and isn't the nearbox shim; leaving it alone." >&2
+    echo "Use: SMARTLOOP_API_URL=http://localhost:$PORT docent" >&2
+    return
+  fi
+  printf 'NEARBOX_DIR=%q\nREAL_DOCENT=%q\nNEARBOX_AGENT_PORT=%q\n' "$DIR" "$real" "$PORT" > "$STATE/luxor.env"
+  install -m755 "$DIR/bin/docent-shim" "$SHIM"
+  ln -sf "$DIR/bin/nearbox" "$HOME/.local/bin/nearbox"
+  hash -r 2>/dev/null || true
+  echo "==> 'docent' now runs against the GPU box (real binary: $real)"
+}
+
+remove_shim() {
+  if [ -e "$SHIM" ] && grep -qE "$MARK" "$SHIM"; then rm -f "$SHIM"; echo "==> 'docent' is local again"; fi
+  rm -f "$STATE/luxor.env"
+}
+
+stop_forward() {
+  if [ -f "$STATE/forward.pid" ]; then
+    kill "$(cat "$STATE/forward.pid")" 2>/dev/null || true
+    rm -f "$STATE/forward.pid"
+    echo "==> tunnel closed"
+  fi
+}
+
+cmd="${1:-top}"; shift || true
+case "$cmd" in
+  login)
+    [ -d node_modules ] || npm install --silent
+    login_local
+    if healthy; then tsx src/agent-setup.ts
+    else echo "==> Smartloop (box agent): signed in during 'nearbox up' once the box is reachable"; fi
+    ;;
+  up)
+    [ -d node_modules ] || npm install --silent
+    # In a terminal, show the splash: the TUI runs this same command with its
+    # output piped (not a TTY), which lands in the plain path below.
+    if [ -t 1 ] && [ -t 0 ] && [ -z "${NEARBOX_PLAIN:-}" ]; then
+      NEARBOX_GPUSHED="$(gpushed_bin)" exec npx --no-install tsx src/top.ts --run up
+    fi
+    login_local
+    if [ ! -f "$SESSION_FILE" ]; then
+      echo "==> No sandbox yet; creating one"
+      tsx src/deploy.ts --sandbox-only
+    fi
+    tsx src/gpu.ts
+    tsx src/forward.ts --detach
+    tsx src/agent-setup.ts
+    install_shim
+    cat <<EOF
+
+nearbox is up. Just run:  docent
+(already-open terminals may have the old docent cached: run 'hash -r' there first, or open a new one)
+(signed in on the box already; pick models with /models: they download on the box)
+Bypass once with NEARBOX_LOCAL=1 docent. Pause with: nearbox stop   Remove everything: nearbox down
+EOF
+    ;;
+  down)
+    if [ "${1:-}" != "-y" ]; then
+      echo "This deletes the GPU box and its disk (anything not pushed is lost),"
+      echo "terminates the Luxor sandbox, and switches docent back to local."
+      read -r -p "Continue? [y/N] " ans; [[ "$ans" =~ ^[Yy] ]] || { echo "Nothing changed."; exit 0; }
+    fi
+    # In-flight `nearbox up` on this machine (never this process).
+    for p in $(pgrep -f "bin/nearbox up|src/gpu.ts|src/forward.ts|src/agent-setup.ts" || true); do
+      [ "$p" != "$$" ] && kill "$p" 2>/dev/null && echo "==> stopped running nearbox process $p" || true
+    done
+    remove_shim
+    stop_forward
+    # Terminating the sandbox also kills anything it was still running for us
+    # (e.g. a detached `gpushed up`), so do it before deleting the box.
+    echo "==> Terminating nearbox Luxor sandboxes"
+    tsx src/teardown.ts || echo "    (teardown reported an error; check: luxor sandbox list)"
+    gp="$(gpushed_bin)"
+    if [ -n "$gp" ]; then
+      echo "==> Deleting the GPU box and its disk"
+      for i in $(seq 1 30); do
+        st="$("$gp" status 2>&1 || true)"
+        if grep -q "No box" <<<"$st"; then echo "    no box left"; break; fi
+        grep -qiE "Status:\s*destroying" <<<"$st" || "$gp" down </dev/null >/dev/null 2>&1 || true
+        [ "$i" = 30 ] && { echo "    box still listed after 5 min; check: gpushed status" >&2; break; }
+        sleep 10
+      done
+    else
+      echo "NOTE: gpushed isn't installed here, so the box may remain; run 'gpushed down' where it is." >&2
+    fi
+    rm -rf "$STATE"
+    echo "==> nearbox is down. 'nearbox up' starts fresh."
+    ;;
+  stop)
+    remove_shim
+    stop_forward
+    if [ -f "$SESSION_FILE" ]; then
+      echo "==> Stopping the GPU box (disk kept) and pausing the sandbox"
+      luxor sandbox ssh --session "$(session_id)" 'export PATH="$HOME/.local/bin:$PATH"; gpushed stop || true' || true
+      tsx src/lifecycle.ts pause
+    fi
+    ;;
+  status)
+    tsx src/lifecycle.ts status
+    luxor sandbox ssh --session "$(session_id)" 'export PATH="$HOME/.local/bin:$PATH"; gpushed status' 2>&1 | grep -E 'Status|No box|[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+' || true
+    if healthy; then echo "tunnel: up (localhost:$PORT)"; else echo "tunnel: down"; fi
+    if [ -e "$SHIM" ] && grep -qE "$MARK" "$SHIM"; then echo "docent: GPU box (via shim)"; else echo "docent: local"; fi
+    ;;
+  top) NEARBOX_GPUSHED="$(gpushed_bin)" tsx src/top.ts ;;
+  forward) tsx src/forward.ts "$@" ;;
+  diag) tsx src/diag.ts ;;
+  *) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; [ "$cmd" = help ] || exit 1 ;;
+esac

@@ -3,16 +3,16 @@
  *   1. Smartloop sign-in for the box's agent, by code (same flow as Docent's
  *      /login): open the link, confirm the code. Stored on the box's disk, so
  *      this is once per box. gpushed uses the same Smartloop account.
- *   2. Optional: download + enable WARP_MODELS on the box (empty by default;
+ *   2. Optional: download + enable NEARBOX_MODELS on the box (empty by default;
  *      normally you pick models from your local docent's /models).
  *
- * Usage: npm run agent-setup   (warp up / warp login call it)
+ * Usage: npm run agent-setup   (nearbox up / nearbox login call it)
  */
 import { spawn } from "node:child_process";
 
-const PORT = Number(process.env.WARP_AGENT_PORT ?? 38540);
+const PORT = Number(process.env.NEARBOX_AGENT_PORT ?? 38540);
 const API = `http://127.0.0.1:${PORT}/v1`;
-const MODELS = (process.env.WARP_MODELS ?? "").split(/\s+/).filter(Boolean);
+const MODELS = (process.env.NEARBOX_MODELS ?? "").split(/\s+/).filter(Boolean);
 
 async function json(path: string, init?: RequestInit): Promise<any> {
   const res = await fetch(`${API}${path}`, {
@@ -47,16 +47,16 @@ async function signIn(): Promise<void> {
     await new Promise((r) => setTimeout(r, 2_000));
     let st: any;
     try { st = await json("/auth/device"); } catch { continue; }
-    if (st.user_code && st.user_code !== code) throw new Error("Sign-in was replaced by another one; run 'warp login' again.");
+    if (st.user_code && st.user_code !== code) throw new Error("Sign-in was replaced by another one; run 'nearbox login' again.");
     if (st.status === "pending") continue;
     if (st.status === "approved") {
       const who = (await json("/auth/status")).user?.email ?? "your account";
       console.log(`    signed in as ${who}`);
       return;
     }
-    throw new Error(`Sign-in ${st.status ?? "ended"}${st.message ? `: ${st.message}` : ""}; run 'warp login' again.`);
+    throw new Error(`Sign-in ${st.status ?? "ended"}${st.message ? `: ${st.message}` : ""}; run 'nearbox login' again.`);
   }
-  throw new Error("Timed out waiting for the code to be approved; run 'warp login' again.");
+  throw new Error("Timed out waiting for the code to be approved; run 'nearbox login' again.");
 }
 
 /** Download `model` through the agent (`POST /v1/init`, an SSE stream), as
@@ -125,7 +125,7 @@ async function enableModels(): Promise<void> {
 try {
   await fetch(`http://127.0.0.1:${PORT}/health`);
 } catch {
-  console.error(`No agent on localhost:${PORT}. Run 'warp forward --detach' (or 'warp up') first.`);
+  console.error(`No agent on localhost:${PORT}. Run 'nearbox forward --detach' (or 'nearbox up') first.`);
   process.exit(1);
 }
 await signIn();

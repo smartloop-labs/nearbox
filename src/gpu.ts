@@ -1,10 +1,10 @@
 /**
- * Finish (or redo) the GPU half against the sandbox saved in ~/.config/warp/luxor-session.json:
+ * Finish (or redo) the GPU half against the sandbox saved in ~/.config/nearbox/luxor-session.json:
  *   gpushed up -> copy scripts -> install Docent + start its agent on the box.
  * The Docent CLI stays on your machine; forward.ts connects it to this agent.
  *
  * Usage:
- *   WARP_MODELS="…"   optional: models to pre-download on the box
+ *   NEARBOX_MODELS="…"   optional: models to pre-download on the box
  *   npm run gpu
  */
 import { LuxorSandbox, stdoutText } from "@luxorai/sandbox";
@@ -21,8 +21,8 @@ if (!existsSync(SESSION_FILE)) {
 const { sessionId } = JSON.parse(readFileSync(SESSION_FILE, "utf8"));
 
 const PLAN = process.env.GPUSHED_PLAN ?? "l4";
-const REPO = process.env.WARP_REPO ?? "";
-const MODELS = process.env.WARP_MODELS ?? "";
+const REPO = process.env.NEARBOX_REPO ?? "";
+const MODELS = process.env.NEARBOX_MODELS ?? "";
 
 const q = (s: string): string => `'${s.replace(/'/g, `'\\''`)}'`;
 
@@ -69,10 +69,10 @@ async function run(label: string, cmd: string, quiet = false): Promise<string> {
  */
 async function runLong(label: string, cmd: string, timeoutMin = 45): Promise<void> {
   console.log(`\n==> ${label}`);
-  const wrapped = `${cmd}; echo $? > ~/warp-step.exit`;
+  const wrapped = `${cmd}; echo $? > ~/nearbox-step.exit`;
   await run(
     `${label} (starting)`,
-    `rm -f ~/warp-step.exit ~/warp-step.log; nohup bash -lc ${q(wrapped)} > ~/warp-step.log 2>&1 < /dev/null & echo started`,
+    `rm -f ~/nearbox-step.exit ~/nearbox-step.log; nohup bash -lc ${q(wrapped)} > ~/nearbox-step.log 2>&1 < /dev/null & echo started`,
     true,
   );
   const deadline = Date.now() + timeoutMin * 60_000;
@@ -80,18 +80,18 @@ async function runLong(label: string, cmd: string, timeoutMin = 45): Promise<voi
     await new Promise((r) => setTimeout(r, 10_000));
     const poll = await run(
       `${label} (polling)`,
-      `if [ -f ~/warp-step.exit ]; then echo "EXIT $(cat ~/warp-step.exit)"; else tail -1 ~/warp-step.log; fi`,
+      `if [ -f ~/nearbox-step.exit ]; then echo "EXIT $(cat ~/nearbox-step.exit)"; else tail -1 ~/nearbox-step.log; fi`,
       true,
     );
     const m = poll.match(/^EXIT (\d+)/m);
     if (m) {
-      const log = await run(`${label} (log)`, `tail -30 ~/warp-step.log`, true);
+      const log = await run(`${label} (log)`, `tail -30 ~/nearbox-step.log`, true);
       if (log.trim()) console.log(log.trim());
-      if (m[1] !== "0") throw new Error(`${label} failed (exit ${m[1]}); full log: ~/warp-step.log on the sandbox`);
+      if (m[1] !== "0") throw new Error(`${label} failed (exit ${m[1]}); full log: ~/nearbox-step.log on the sandbox`);
       return;
     }
     if (poll.trim()) console.log(`    ${poll.trim().split("\n").pop()}`);
-    if (Date.now() > deadline) throw new Error(`${label} timed out after ${timeoutMin} min; see ~/warp-step.log on the sandbox`);
+    if (Date.now() > deadline) throw new Error(`${label} timed out after ${timeoutMin} min; see ~/nearbox-step.log on the sandbox`);
   }
 }
 
@@ -99,19 +99,19 @@ const path = `export PATH="$HOME/.local/bin:$HOME/.cargo/bin:/usr/local/bin:$PAT
 
 // Re-upload scripts so the box always gets the current gpu-setup.sh.
 const scriptsDir = join(process.cwd(), "scripts");
-await run("Preparing ~/warp/scripts on the sandbox", "mkdir -p ~/warp/scripts");
+await run("Preparing ~/nearbox/scripts on the sandbox", "mkdir -p ~/nearbox/scripts");
 for (const name of readdirSync(scriptsDir)) {
   if (!name.endsWith(".sh")) continue;
   const b64 = readFileSync(join(scriptsDir, name)).toString("base64");
   await run(
     `Uploading ${name}`,
-    `echo '${b64}' | base64 -d > ~/warp/scripts/${name} && chmod +x ~/warp/scripts/${name}`,
+    `echo '${b64}' | base64 -d > ~/nearbox/scripts/${name} && chmod +x ~/nearbox/scripts/${name}`,
   );
 }
 
 await run(
   "Installing 'agent' shortcut on the sandbox",
-  "mkdir -p ~/.local/bin && install -m755 ~/warp/scripts/agent-sandbox.sh ~/.local/bin/agent",
+  "mkdir -p ~/.local/bin && install -m755 ~/nearbox/scripts/agent-sandbox.sh ~/.local/bin/agent",
 );
 
 /**
@@ -120,7 +120,7 @@ await run(
  * attempt), delete it and create anew — `gpushed up` picks a region with
  * GPUs to spare. If it WAS provisioned, keep its disk and retry `start`.
  */
-const PROVISIONED_MARKER = "~/warp/.box-provisioned";
+const PROVISIONED_MARKER = "~/nearbox/.box-provisioned"; // ~/warp/… on sandboxes from before the rename
 
 /** Only the `Status:` line is the box state — the Plan line also contains
  *  the words "running"/"stopped" ("$0.54/h running, $0.03/h stopped"). */
@@ -162,7 +162,7 @@ async function ensureBox(): Promise<void> {
       }
       const done = await run(
         "Checking box state",
-        `test -f ${PROVISIONED_MARKER} && echo yes || echo no`,
+        `{ test -f ${PROVISIONED_MARKER} || test -f ~/warp/.box-provisioned; } && echo yes || echo no`,
         true,
       );
       if (done.trim() === "yes") {
@@ -189,7 +189,7 @@ await ensureBox();
 // would stall the whole probe loop past cap each attempt.
 // Match with grep, not equality: gpushed ssh may print extra lines (banners).
 // Each failed attempt's last lines go to the step log, so an exit 1 here is
-// diagnosable (it used to leave ~/warp-step.log empty).
+// diagnosable (it used to leave ~/nearbox-step.log empty).
 const sshProbe = (attempts: number) =>
   `${path}; ok=0; for i in $(seq 1 ${attempts}); do out=$(timeout 20 gpushed ssh 'echo ssh-ok' 2>&1); if printf '%s\\n' "$out" | grep -q '^ssh-ok'; then ok=1; break; fi; echo "ssh attempt $i: $(printf '%s' "$out" | tail -2 | tr '\\n' ' ')"; sleep 10; done; [ "$ok" = 1 ]`;
 async function waitForSsh(label: string, attempts: number): Promise<boolean> {
@@ -245,7 +245,7 @@ if (!(await waitForSsh("Waiting for SSH on the GPU box", 12))) {
       const st = boxState(await run("Checking the new box", `${path}; (gpushed status || true)`, true));
       if (st === "running") break;
       if (i >= 30 || (st !== "pending" && st !== "starting" && st !== "provisioning")) {
-        throw new Error(`New GPU box never reached running (last state: ${st ?? "none"}); see ~/warp-step.log on the sandbox`);
+        throw new Error(`New GPU box never reached running (last state: ${st ?? "none"}); see ~/nearbox-step.log on the sandbox`);
       }
       await new Promise((r) => setTimeout(r, 10_000));
     }
@@ -255,14 +255,14 @@ if (!(await waitForSsh("Waiting for SSH on the GPU box", 12))) {
     throw new Error("SSH on the GPU box still not answering after a bounce; try 'gpushed ssh' manually to inspect.");
   }
 }
-await runLong("Copying scripts to the GPU box", `${path}; gpushed cp ~/warp/scripts :`, 10);
-const inner = `WARP_REPO=${q(REPO)} WARP_MODELS=${q(MODELS)} bash ~/scripts/gpu-setup.sh`;
+await runLong("Copying scripts to the GPU box", `${path}; gpushed cp ~/nearbox/scripts :`, 10);
+const inner = `NEARBOX_REPO=${q(REPO)} NEARBOX_MODELS=${q(MODELS)} bash ~/scripts/gpu-setup.sh`;
 await runLong("Installing Docent + pre-downloading the agent on the GPU box", `${path}; gpushed ssh ${q(inner)}`);
 await run("Marking the box as provisioned", `touch ${PROVISIONED_MARKER}`, true);
 
 // Nothing to copy back: the Docent agent runs as a service on the box, and
 // the Docent CLI runs on your machine through the tunnel (forward.ts).
 console.log(`
-GPU box ready: Docent's agent is running there on port ${process.env.WARP_AGENT_PORT ?? 38540}.
-Next (warp up does this for you): open the tunnel and run docent locally.
+GPU box ready: Docent's agent is running there on port ${process.env.NEARBOX_AGENT_PORT ?? 38540}.
+Next (nearbox up does this for you): open the tunnel and run docent locally.
 `);

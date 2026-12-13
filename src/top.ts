@@ -1,5 +1,5 @@
 /**
- * warp top — live dashboard for the GPU-backed Docent agent.
+ * nearbox top — live dashboard for the GPU-backed Docent agent.
  *
  *   header   sandbox / box / tunnel state
  *   graphs   tunnel traffic in/out, agent latency, GPU util, VRAM, temp, power
@@ -10,7 +10,7 @@
  * the tunnel process's I/O counters (/proc, Linux); n/a elsewhere.
  * Plain ANSI, no dependencies.
  *
- * `warp` with no arguments opens this. Keys run the warp commands,
+ * `nearbox` with no arguments opens this. Keys run the nearbox commands,
  * their output streaming into the logs panel:
  *   u up · s stop · d down (asks y/N) · l login · f reopen tunnel
  *   p cycle GPU plan for up · q quit
@@ -20,9 +20,9 @@ import { existsSync, readFileSync, statSync, openSync, readSync, closeSync } fro
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-const PORT = Number(process.env.WARP_AGENT_PORT ?? 38540);
-const GPUSHED = process.env.WARP_GPUSHED || "gpushed";
-const STATE = join(homedir(), ".config", "warp");
+const PORT = Number(process.env.NEARBOX_AGENT_PORT ?? 38540);
+const GPUSHED = process.env.NEARBOX_GPUSHED || "gpushed";
+const STATE = join(homedir(), ".config", "nearbox");
 const HISTORY = 240;
 const LOG_KEEP = 200;
 
@@ -134,21 +134,21 @@ function tailForwardLog(): void {
 
 // ---------------------------------------------------------------- splash (up)
 const LOGO = [
-  "█   █ ▄▀▀▀▄ █▀▀▀▄ █▀▀▀▄",
-  "█ █ █ █▀▀▀█ █▀▀▀▄ █▀▀▀ ",
-  " ▀ ▀  ▀   ▀ ▀   ▀ ▀    ",
+  "█▄  █ █▀▀▀ ▄▀▀▀▄ █▀▀▀▄ █▀▀▀▄ ▄▀▀▀▄ ▀▄ ▄▀",
+  "█ ▀▄█ █▀▀  █▀▀▀█ █▀▀▀▄ █▀▀▀▄ █   █  ▄▀▄ ",
+  "▀   ▀ ▀▀▀▀ ▀   ▀ ▀   ▀ ▀▀▀▀   ▀▀▀  ▀   ▀",
 ];
-/** Stages of `warp up`, each entered when its output first shows a marker. */
+/** Stages of `nearbox up`, each entered when its output first shows a marker. */
 const STAGES: { title: string; marks: RegExp }[] = [
   { title: "Sign-ins (Luxor, gpushed)", marks: /^==> (Luxor|gpushed)/ },
-  { title: "Luxor sandbox", marks: /No sandbox yet|Sandbox is|Preparing ~\/warp|kept running/ },
+  { title: "Luxor sandbox", marks: /No sandbox yet|Sandbox is|Preparing ~\/nearbox|kept running/ },
   { title: "GPU box", marks: /Creating\/starting gpushed GPU box|Starting a fresh GPU box/ },
   { title: "Connecting to the box", marks: /Testing SSH|Waiting for SSH/ },
   { title: "Installing Docent + agent", marks: /Copying scripts to the GPU box|Installing Docent/ },
   { title: "Tunnel to this machine", marks: /Starting the box and its Docent agent|Opening the sandbox -> box tunnel/ },
   { title: "Smartloop sign-in on the box", marks: /^==> Smartloop/ },
   { title: "Models", marks: /^==> Model|^NOTE: couldn't enable/ },
-  { title: "docent → GPU box", marks: /now runs against the GPU box|warp is up/ },
+  { title: "docent → GPU box", marks: /now runs against the GPU box|nearbox is up/ },
 ];
 type Splash = { stage: number; started: number[]; detail: string; url?: string; code?: string;
   result?: "ok" | "fail"; error?: string; endedAt?: number };
@@ -171,7 +171,7 @@ function splashLine(raw: string): void {
 }
 
 // ---------------------------------------------------------------- commands
-const WARP = process.env.WARP_BIN || join(import.meta.dirname, "..", "bin", "warp"); // override: tests
+const NEARBOX = process.env.NEARBOX_BIN || join(import.meta.dirname, "..", "bin", "nearbox"); // override: tests
 const PLANS = ["l4", "a100", "t4", "l4-ondemand", "a100-ondemand"];
 let plan = process.env.GPUSHED_PLAN && PLANS.includes(process.env.GPUSHED_PLAN) ? process.env.GPUSHED_PLAN : "l4";
 let running: { name: string; child: ChildProcess } | undefined;
@@ -180,8 +180,8 @@ let flash = "";
 
 function runCommand(name: string, args: string[] = []): void {
   if (running) { flash = `'${running.name}' is still running`; return; }
-  log(`[warp] ▶ warp ${[name, ...args].join(" ")}${name === "up" ? `  (plan ${plan})` : ""}`);
-  const child = spawn("bash", [WARP, name, ...args], {
+  log(`[nearbox] ▶ nearbox ${[name, ...args].join(" ")}${name === "up" ? `  (plan ${plan})` : ""}`);
+  const child = spawn("bash", [NEARBOX, name, ...args], {
     stdio: ["ignore", "pipe", "pipe"],
     env: { ...process.env, GPUSHED_PLAN: plan },
   });
@@ -200,7 +200,7 @@ function runCommand(name: string, args: string[] = []): void {
   child.stdout!.on("data", onData);
   child.stderr!.on("data", onData);
   child.on("close", (code) => {
-    log(`[warp] ${code === 0 ? "✔" : "✘"} ${name} ${code === 0 ? "done" : `failed (exit ${code})`}`);
+    log(`[nearbox] ${code === 0 ? "✔" : "✘"} ${name} ${code === 0 ? "done" : `failed (exit ${code})`}`);
     running = undefined;
     if (name === "up" && splash) {
       splash.result = code === 0 ? "ok" : "fail";
@@ -232,10 +232,10 @@ function onKey(k: string): void {
       if (running) { flash = `'${running.name}' is still running`; return; }
       process.stdout.write("\x1b[?25h\x1b[?1049l");
       process.stdin.setRawMode?.(false);
-      const r = spawnSync("bash", [WARP, "login"], { stdio: "inherit", env: { ...process.env, GPUSHED_PLAN: plan } });
+      const r = spawnSync("bash", [NEARBOX, "login"], { stdio: "inherit", env: { ...process.env, GPUSHED_PLAN: plan } });
       process.stdin.setRawMode?.(true);
       process.stdout.write("\x1b[?1049h\x1b[?25l");
-      log(`[warp] ${r.status === 0 ? "✔ login done" : `✘ login failed (exit ${r.status})`}`);
+      log(`[nearbox] ${r.status === 0 ? "✔ login done" : `✘ login failed (exit ${r.status})`}`);
       break;
     }
     case "f": runCommand("forward", ["--detach"]); break;
@@ -251,13 +251,32 @@ function onKey(k: string): void {
 
 // ---------------------------------------------------------------- render
 const BLOCKS = "▁▂▃▄▅▆▇█";
+const LOG_LINES = 3; // the logs panel: newest lines only
 const c = (code: number, s: string) => `\x1b[${code}m${s}\x1b[0m`;
 const dim = (s: string) => c(2, s), bold = (s: string) => c(1, s);
 
-function spark(s: Series, width: number, max?: number): string {
+/** A sparkline `height` rows tall: rows[0] is the top row. */
+function spark(s: Series, width: number, height: number, max?: number): string[] {
   const data = s.slice(-width);
   const top = max ?? Math.max(1e-9, ...data);
-  return data.map((v) => (v <= 0 ? " " : BLOCKS[Math.min(7, Math.floor((v / top) * 7.999))])).join("").padStart(width);
+  const rows: string[] = [];
+  for (let r = 0; r < height; r++) {
+    const floor = (height - 1 - r) * 8; // eighths below this row
+    rows.push(data.map((v) => {
+      if (v <= 0) return " ";
+      const eighths = Math.max(1, Math.round((Math.min(v, top) / top) * height * 8)) - floor;
+      return eighths <= 0 ? " " : eighths >= 8 ? "█" : BLOCKS[eighths - 1];
+    }).join("").padStart(width));
+  }
+  return rows;
+}
+
+/** Log lines tinted by their source tag. */
+const LOG_COLORS: Record<string, number> = { agent: 32, tunnel: 36, gpu: 34, top: 90, nearbox: 35 };
+function tintLog(l: string): string {
+  if (/error|failed|✘|denied|refused/i.test(l)) return c(31, l);
+  const tag = l.match(/^\[(\w+)\]/)?.[1] ?? "";
+  return c(LOG_COLORS[tag] ?? 33, l); // nearbox command output: yellow
 }
 
 const last = (k: string) => series[k].at(-1) ?? 0;
@@ -301,7 +320,7 @@ function render(): void {
   const gw = Math.max(10, W - 34);
   const stateColor = box.status === "running" ? 32 : box.status === "no box" ? 31 : 33;
   const out: string[] = [];
-  out.push(bold(" warp ") + dim(new Date().toLocaleTimeString()) +
+  out.push(bold(" nearbox ") + dim(new Date().toLocaleTimeString()) +
     (running ? "  " + c(33, `● running: ${running.name}`) : ""));
   out.push(` box    ${c(stateColor, box.status.padEnd(10))} ${box.plan} ${dim(box.name)}  ${box.ip}`);
   out.push(` tunnel ${tunnel.startsWith("up") ? c(32, tunnel) : c(31, tunnel)}`);
@@ -310,27 +329,35 @@ function render(): void {
   if (splash) {
     renderSplash(out, W);
   } else {
-  const row = (label: string, k: string, val: string, color: number, max?: number) =>
-    out.push(` ${label.padEnd(12)} ${c(color, spark(series[k], gw, max))} ${val.padStart(16)}`);
+  // Graphs share the height left after the header, the log lines and the footer.
+  const graphs: [string, string, string, number, number?][] = [];
   const noTraffic = !forwardPid() || !existsSync(`/proc/${forwardPid()}/io`);
-  row("traffic in", "rx", noTraffic ? "n/a" : fmtKB(last("rx")), 36);
-  row("traffic out", "tx", noTraffic ? "n/a" : fmtKB(last("tx")), 35);
-  row("latency", "lat", last("lat") ? `${last("lat").toFixed(0)} ms` : "-", 33);
-  row("gpu util", "gpu", `${last("gpu").toFixed(0)} %`, 32, 100);
-  row("vram", "mem", `${last("mem").toFixed(1)} GB`, 34, memTotal ? memTotal / 1024 : undefined);
-  row("temp", "temp", `${last("temp").toFixed(0)} °C`, 31, 100);
-  row("power", "power", `${last("power").toFixed(0)} W`, 33);
+  graphs.push(["traffic in", "rx", noTraffic ? "n/a" : fmtKB(last("rx")), 36]);
+  graphs.push(["traffic out", "tx", noTraffic ? "n/a" : fmtKB(last("tx")), 35]);
+  graphs.push(["latency", "lat", last("lat") ? `${last("lat").toFixed(0)} ms` : "-", 33]);
+  graphs.push(["gpu util", "gpu", `${last("gpu").toFixed(0)} %`, 32, 100]);
+  graphs.push(["vram", "mem", `${last("mem").toFixed(1)} GB`, 34, memTotal ? memTotal / 1024 : undefined]);
+  graphs.push(["temp", "temp", `${last("temp").toFixed(0)} °C`, 31, 100]);
+  graphs.push(["power", "power", `${last("power").toFixed(0)} W`, 91]);
+  const avail = H - out.length - 1 - LOG_LINES - 1; // minus log separator and footer
+  const gh = Math.max(1, Math.floor(avail / graphs.length));
+  for (const [label, k, val, color, max] of graphs) {
+    spark(series[k], gw, gh, max).forEach((line, r) => {
+      const first = r === 0;
+      out.push(` ${(first ? c(color, bold(label.padEnd(12))) : " ".repeat(12))} ${c(color, line)} ${first ? c(color, val.padStart(16)) : ""}`);
+    });
   }
-  out.push(dim("─".repeat(W)) );
-  out.push(bold(" logs"));
+  }
   const footer = confirming
     ? c(41, " Delete the GPU box + disk and the Luxor sandbox? y/N ")
     : ` ${bold("u")} up  ${bold("s")} stop  ${bold("d")} down  ${bold("l")} login  ${bold("f")} tunnel  ${bold("p")} plan: ${c(36, plan)}  ${bold("q")} quit` +
       (flash ? "   " + c(33, flash) : dim("   ·  run docent in another terminal"));
-  const room = Math.max(1, H - out.length - 1);
-  for (const l of logs.slice(-room)) out.push(" " + l.slice(0, W - 2));
-  while (out.length < H - 1) out.push("");
-  out.length = H - 1;
+  const tail = logs.slice(-LOG_LINES);
+  // Logs sit just above the footer; anything between is blank.
+  while (out.length < H - 2 - LOG_LINES) out.push("");
+  out.length = Math.max(0, H - 2 - LOG_LINES);
+  out.push(dim("── logs " + "─".repeat(Math.max(0, W - 8))));
+  for (let i = 0; i < LOG_LINES; i++) out.push(tail[i] ? " " + tintLog(tail[i].slice(0, W - 2)) : "");
   out.push(footer);
   process.stdout.write("\x1b[H" + out.slice(0, H).map((l) => l + "\x1b[K").join("\n"));
 }
@@ -353,7 +380,7 @@ setInterval(() => { sampleTraffic(); void sampleLatency(); tailForwardLog(); ren
 stream("gpu", "nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw --format=csv,noheader,nounits -l 2", onGpu);
 stream("agent", "tail -n 20 -F ~/.smartloop/server.log 2>/dev/null", (l) => log(`[agent] ${l}`));
 process.stdout.on("resize", render);
-// `warp up` in a terminal lands here with --run up: start it with the splash.
+// `nearbox up` in a terminal lands here with --run up: start it with the splash.
 const runArg = process.argv.indexOf("--run");
 if (runArg > 0 && process.argv[runArg + 1]) runCommand(process.argv[runArg + 1]);
 // The splash spinner wants faster frames than the 1 s data tick.

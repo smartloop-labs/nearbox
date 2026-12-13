@@ -124,7 +124,7 @@ Done. Your machine is no longer needed.
 
   Connect:      luxor sandbox ssh          (from any machine with the luxor CLI + key)
   GPU box:      gpushed ssh                (run on the sandbox)
-  Docent:       tmux attach -t docent      (run on the GPU box; first time: /login, then /models)
+  Docent:       tmux attach -t docent      (run on the GPU box; first time: /models)
   Detach:       Ctrl-b d                   (task keeps running)
 
   Idle savings: gpushed stop        (on sandbox; keeps disk ~$0.03/hr)

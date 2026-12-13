@@ -83,7 +83,8 @@ function sampleBox(): void {
 function stream(label: string, cmd: string, onLine: (l: string) => void): void {
   let child: ChildProcess | undefined;
   const start = () => {
-    if (box.status !== "running") { setTimeout(start, 5_000); return; }
+    // Poll fast while the first status check is out, so logs start promptly.
+    if (box.status !== "running") { setTimeout(start, box.status === "checking…" ? 500 : 5_000); return; }
     child = spawn(GPUSHED, ["ssh", cmd], { stdio: ["ignore", "pipe", "ignore"] });
     let buf = "";
     child.stdout!.on("data", (d) => {
@@ -120,6 +121,18 @@ function tailForwardLog(): void {
   closeSync(fd);
   fwdOffset = size;
   for (const l of b.toString().split("\n")) if (l.trim()) log(`[tunnel] ${l}`);
+}
+
+/** Until the box's agent log starts flowing, what the logs are waiting on. */
+let agentSeen = false;
+const STARTED = Date.now();
+function preparingLogs(): string | undefined {
+  if (agentSeen) return undefined;
+  if (box.status === "checking…") return "preparing logs… checking the GPU box";
+  if (box.status !== "running") return undefined; // no box: the hint above says press u
+  return Date.now() - STARTED < 30_000
+    ? "preparing logs… connecting to the box's agent"
+    : "still waiting for the agent's log (the box may be booting)";
 }
 
 // ---------------------------------------------------------------- up steps
@@ -495,6 +508,8 @@ function render(): void {
     const end = logs.length - logView.back;
     const shown = logs.slice(Math.max(0, end - rows), end);
     for (const l of shown) out.push(" " + tintLog(l.slice(0, W - 2)));
+    const wait = preparingLogs();
+    if (wait && !logView.back && out.length < H - 1) out.push(" " + c(33, SPIN[Math.floor(Date.now() / 100) % SPIN.length]) + " " + dim(wait));
   }
   const footer = picker
     ? c(46, c(30, " pick a GPU plan: ↑/↓ Enter · Esc cancel "))
@@ -525,12 +540,12 @@ loadPlans();
 setInterval(sampleBox, 15_000);
 setInterval(() => { void sampleLatency(); tailForwardLog(); render(); }, 1_000);
 stream("gpu", "nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw,power.limit --format=csv,noheader,nounits -l 2", onGpu);
-stream("agent", "tail -n 20 -F ~/.smartloop/server.log 2>/dev/null", (l) => log(`[agent] ${l}`));
+stream("agent", "tail -n 20 -F ~/.smartloop/server.log 2>/dev/null", (l) => { agentSeen = true; log(`[agent] ${l}`); });
 process.stdout.on("resize", render);
 if (!existsSync(join(STATE, "luxor-session.json"))) log("[nearbox] no sandbox yet: press u to bring it all up (sandbox → GPU box → Docent), p to pick the GPU first");
 // `nearbox up` in a terminal lands here with --run up: start it, steps above the logs.
 const runArg = process.argv.indexOf("--run");
 if (runArg > 0 && process.argv[runArg + 1]) runCommand(process.argv[runArg + 1]);
 // The steps' spinner wants faster frames than the 1 s data tick.
-setInterval(() => { if (splash && !splash.result) render(); }, 120);
+setInterval(() => { if ((splash && !splash.result) || preparingLogs()) render(); }, 120);
 render();

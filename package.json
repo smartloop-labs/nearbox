@@ -1,13 +1,13 @@
 {
-  "name": "warp",
+  "name": "nearbox",
   "version": "0.1.1",
   "private": true,
   "type": "module",
   "description": "Run Docent's agent on a gpushed GPU box behind a Luxor sandbox, and use it from your machine as if it were local",
   "scripts": {
-    "login": "bash bin/warp login",
-    "up": "bash bin/warp up",
-    "down": "bash bin/warp down",
+    "login": "bash bin/nearbox login",
+    "up": "bash bin/nearbox up",
+    "down": "bash bin/nearbox down",
     "deploy": "tsx src/deploy.ts",
     "gpu": "tsx src/gpu.ts",
     "pause": "tsx src/lifecycle.ts pause",
@@ -21,7 +21,7 @@
     "test": "tsx --test src/lib/*.test.ts",
     "typecheck": "tsc --noEmit",
     "agent-setup": "tsx src/agent-setup.ts",
-    "top": "bash bin/warp top"
+    "top": "bash bin/nearbox top"
   },
   "dependencies": {
     "@luxorai/sandbox": "^1.12.0",
@@ -32,6 +32,7 @@
     "typescript": "^5.7.0"
   },
   "bin": {
+    "nearbox": "bin/nearbox",
     "warp": "bin/warp"
   },
   "license": "BUSL-1.1"

@@ -20,9 +20,12 @@ async function main(): Promise<void> {
     unlinkSync(SESSION_FILE);
   }
 
-  // Also clean up any other warp sessions left over from earlier deploys
+  // Also clean up any other nearbox sessions left over from earlier deploys
   // (e.g. a paused one whose state expired, or a half-finished deploy).
-  const leftovers = await sandbox.list({ tags: ["warp"] });
+  const leftovers = [
+    ...(await sandbox.list({ tags: ["nearbox"] })),
+    ...(await sandbox.list({ tags: ["warp"] })), // made before the rename to nearbox
+  ];
   for (const s of leftovers) {
     console.log(`Terminating leftover session ${s.id}...`);
     try {
@@ -32,7 +35,7 @@ async function main(): Promise<void> {
     }
   }
 
-  console.log("All warp sandboxes terminated. Note: self-terminated disks are not recoverable.");
+  console.log("All nearbox sandboxes terminated. Note: self-terminated disks are not recoverable.");
 }
 
 main().catch((err) => {

@@ -23,11 +23,11 @@ export function shellQuote(value: string): string {
 export function buildSmokePlan(
   repoUrl: string,
   branch?: string,
-  workdir = "warp",
+  workdir = "nearbox",
 ): SmokePlan {
   if (!/^https:\/\/[^\s]+$/.test(repoUrl)) {
     throw new Error(
-      `WARP_REPO_URL must be an https:// git URL, got: ${repoUrl}`,
+      `NEARBOX_REPO_URL must be an https:// git URL, got: ${repoUrl}`,
     );
   }
   if (!/^[A-Za-z0-9._/-]+$/.test(workdir)) {

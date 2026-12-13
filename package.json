@@ -1,6 +1,6 @@
 {
   "name": "nearbox",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "private": true,
   "type": "module",
   "description": "Run Docent's agent on a gpushed GPU box behind a Luxor sandbox, and use it from your machine as if it were local",

@@ -1,54 +1,46 @@
 #!/usr/bin/env bash
-# nearbox — Docent on a Luxor-sandbox-driven gpushed GPU box, used as if local.
+#              _                        _
+#    /\_/\    | |_   __ _  _ __    ___ | |_  _   _  _ __ ___
+#   ( @ @ )   | __| / _` || '_ \  / _ \| __|| | | || '_ ` _ \
+#    \ ^ /    | |_ | (_| || |_) ||  __/| |_ | |_| || | | | | |
+#     '-'      \__| \__,_|| .__/  \___| \__| \__,_||_| |_| |_|
+#                         |_|
 #
-#   nearbox          dashboard (TUI): graphs; l logs; keys run up/stop/down/login
-#   nearbox login    sign in once: Luxor (sandbox) and gpushed (GPU box);
+# tapetum — Docent on a Luxor-sandbox-driven gpushed GPU box, used as if local.
+#
+#   tapetum          dashboard (TUI): graphs; l logs; keys run up/stop/down/login
+#   tapetum login    sign in once: Luxor (sandbox) and gpushed (GPU box);
 #                    Docent on the box needs no sign-in for local models
-#   nearbox up [plan]  sandbox -> gpushed box -> Docent + agent + models on the box
+#   tapetum up [plan]  sandbox -> gpushed box -> Docent + agent + models on the box
 #                    -> background tunnel -> plain `docent` now runs on the box;
-#                    plan picks the GPU (e.g. nearbox up a100; see gpushed plans)
-#   nearbox down     remove EVERYTHING: GPU box + its disk, Luxor sandbox, tunnel,
+#                    plan picks the GPU (e.g. tapetum up a100; see gpushed plans)
+#   tapetum down     remove EVERYTHING: GPU box + its disk, Luxor sandbox, tunnel,
 #                    docent shim, in-flight runs (asks first; -y to skip)
-#   nearbox stop     pause instead: box stopped (disk kept), sandbox paused,
-#                    docent local again; `nearbox up` resumes
-#   nearbox status   sandbox (name), box, tunnel and which docent `docent` runs
-#   nearbox forward  (re)open the background tunnel only
-#   nearbox diag     detailed sandbox/box diagnostics
+#   tapetum stop     pause instead: box stopped (disk kept), sandbox paused,
+#                    docent local again; `tapetum up` resumes
+#   tapetum status   sandbox (name), box, tunnel and which docent `docent` runs
+#   tapetum forward  (re)open the background tunnel only
+#   tapetum diag     detailed sandbox/box diagnostics
 #
-# Env for `up`: GPUSHED_PLAN (l4), NEARBOX_MODELS (optional pre-download),
-# NEARBOX_AGENT_PORT (38540), NEARBOX_REPO.
+# Env for `up`: GPUSHED_PLAN (l4), TAPETUM_MODELS (optional pre-download),
+# TAPETUM_AGENT_PORT (38540), TAPETUM_REPO.
 set -euo pipefail
 
-# Renamed from warp: old WARP_* settings still apply unless NEARBOX_* is set.
-for v in $(compgen -e | grep '^WARP_' || true); do
-  n="NEARBOX_${v#WARP_}"; [ -n "${!n:-}" ] || export "$n=${!v}"
-done
-
-# NEARBOX_HOME: the install folder by a path that survives upgrades (Homebrew sets
+# TAPETUM_HOME: the install folder by a path that survives upgrades (Homebrew sets
 # it to opt_libexec); otherwise wherever this script really lives.
-DIR="${NEARBOX_HOME:-$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)}"
-STATE="$HOME/.config/nearbox"
+DIR="${TAPETUM_HOME:-$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)}"
+STATE="$HOME/.config/tapetum"
 SHIM="$HOME/.local/bin/docent"
-PORT="${NEARBOX_AGENT_PORT:-38540}"
-MARK="# (nearbox|warp)-docent-shim" # warp: installed before the rename
+PORT="${TAPETUM_AGENT_PORT:-38540}"
+MARK="# tapetum-docent-shim"
 # Docent (1.0.105 on) reads this and talks to the agent it names, from any
 # shell; the shim stays for older versions.
 AGENT_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/docent/agent"
-AGENT_MARK="# nearbox-agent"
+AGENT_MARK="# tapetum-agent"
 cd "$DIR"
 
-# Move state from before the rename (~/.config/warp) and refresh its docent shim.
-if [ -d "$HOME/.config/warp" ] && [ ! -e "$STATE" ]; then
-  mv "$HOME/.config/warp" "$STATE"
-  if [ -f "$STATE/luxor.env" ]; then
-    sed -i.bak 's/^WARP_/NEARBOX_/' "$STATE/luxor.env" && rm -f "$STATE/luxor.env.bak"
-    grep -q "# warp-docent-shim" "$SHIM" 2>/dev/null && install -m755 "$DIR/bin/docent-shim" "$SHIM"
-  fi
-  echo "==> moved ~/.config/warp to ~/.config/nearbox (warp is now nearbox)" >&2
-fi
-
 tsx() { npx --no-install tsx "$@"; }
-SESSION_FILE="${NEARBOX_STATE_DIR:-$HOME/.config/nearbox}/luxor-session.json"
+SESSION_FILE="${TAPETUM_STATE_DIR:-$HOME/.config/tapetum}/luxor-session.json"
 session_id() { node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).sessionId)' "$SESSION_FILE"; }
 healthy() { curl -sf --max-time 3 "http://127.0.0.1:$PORT/health" >/dev/null; }
 
@@ -63,7 +55,7 @@ login_local() {
   if luxor auth token >/dev/null 2>&1 || [ -n "${LUXOR_API_KEY:-}" ]; then
     echo "==> Luxor: signed in"
   else
-    [ -t 0 ] || { echo "Error: not signed in to Luxor; press L (or run: nearbox login) first" >&2; exit 1; }
+    [ -t 0 ] || { echo "Error: not signed in to Luxor; press L (or run: tapetum login) first" >&2; exit 1; }
     echo "==> Luxor: signing in"; luxor login
   fi
 
@@ -76,7 +68,7 @@ login_local() {
   if [ -s "$HOME/.gpushed/state/token" ]; then
     echo "==> gpushed: signed in"
   else
-    [ -t 0 ] || { echo "Error: not signed in to gpushed; press L (or run: nearbox login) first" >&2; exit 1; }
+    [ -t 0 ] || { echo "Error: not signed in to gpushed; press L (or run: tapetum login) first" >&2; exit 1; }
     echo "==> gpushed: signing in with your Smartloop account"; "$gp" login
     sync_gpushed_token
   fi
@@ -101,14 +93,14 @@ real_docent() {
 # Point docent at the box: the agent file, unless someone else's is there.
 write_agent_file() {
   if [ -e "$AGENT_FILE" ] && ! grep -q "^$AGENT_MARK" "$AGENT_FILE"; then
-    echo "$AGENT_FILE exists and isn't nearbox's; leaving it alone." >&2
+    echo "$AGENT_FILE exists and isn't tapetum's; leaving it alone." >&2
     return
   fi
   mkdir -p "$(dirname "$AGENT_FILE")"
   {
-    echo "$AGENT_MARK: written by 'nearbox up', removed by 'nearbox down'"
+    echo "$AGENT_MARK: written by 'tapetum up', removed by 'tapetum down'"
     echo "url=http://localhost:$PORT"
-    printf 'connect=cd %q && NEARBOX_AGENT_PORT=%q npx --no-install tsx src/forward.ts --detach\n' "$DIR" "$PORT"
+    printf 'connect=cd %q && TAPETUM_AGENT_PORT=%q npx --no-install tsx src/forward.ts --detach\n' "$DIR" "$PORT"
   } > "$AGENT_FILE"
 }
 
@@ -122,13 +114,13 @@ install_shim() {
   local real; real="$(real_docent)"
   [ -n "$real" ] || { echo "No docent found on PATH; install it first: curl -fsSL https://smartloop.ai/install | sh" >&2; exit 1; }
   if [ -e "$SHIM" ] && ! grep -qE "$MARK" "$SHIM"; then
-    echo "$SHIM exists and isn't the nearbox shim; leaving it alone." >&2
+    echo "$SHIM exists and isn't the tapetum shim; leaving it alone." >&2
     echo "Use: SMARTLOOP_API_URL=http://localhost:$PORT docent" >&2
     return
   fi
-  printf 'NEARBOX_DIR=%q\nREAL_DOCENT=%q\nNEARBOX_AGENT_PORT=%q\n' "$DIR" "$real" "$PORT" > "$STATE/luxor.env"
+  printf 'TAPETUM_DIR=%q\nREAL_DOCENT=%q\nTAPETUM_AGENT_PORT=%q\n' "$DIR" "$real" "$PORT" > "$STATE/luxor.env"
   install -m755 "$DIR/bin/docent-shim" "$SHIM"
-  ln -sf "$DIR/bin/nearbox" "$HOME/.local/bin/nearbox"
+  ln -sf "$DIR/bin/tapetum" "$HOME/.local/bin/tapetum"
   hash -r 2>/dev/null || true
   echo "==> 'docent' now runs against the GPU box (real binary: $real)"
 }
@@ -154,16 +146,16 @@ case "$cmd" in
     login_local
     ;;
   up)
-    # nearbox up a100: shortcut for GPUSHED_PLAN=a100 nearbox up.
+    # tapetum up a100: shortcut for GPUSHED_PLAN=a100 tapetum up.
     if [ -n "${1:-}" ]; then
-      [[ "$1" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "Usage: nearbox up [plan]   (plans: gpushed plans)" >&2; exit 1; }
+      [[ "$1" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "Usage: tapetum up [plan]   (plans: gpushed plans)" >&2; exit 1; }
       export GPUSHED_PLAN="$1"
     fi
     [ -d node_modules ] || npm install --silent
     # In a terminal, show the splash: the TUI runs this same command with its
     # output piped (not a TTY), which lands in the plain path below.
-    if [ -t 1 ] && [ -t 0 ] && [ -z "${NEARBOX_PLAIN:-}" ]; then
-      NEARBOX_GPUSHED="$(gpushed_bin)" exec npx --no-install tsx src/top.ts --run up
+    if [ -t 1 ] && [ -t 0 ] && [ -z "${TAPETUM_PLAIN:-}" ]; then
+      TAPETUM_GPUSHED="$(gpushed_bin)" exec npx --no-install tsx src/top.ts --run up
     fi
     login_local
     if [ ! -f "$SESSION_FILE" ]; then
@@ -176,10 +168,10 @@ case "$cmd" in
     install_shim
     cat <<EOF
 
-nearbox is up. Just run:  docent
+tapetum is up. Just run:  docent
 (already-open terminals may have the old docent cached: run 'hash -r' there first, or open a new one)
 (pick models with /models: they download on the box; no sign-in needed for local models)
-Bypass once with DOCENT_LOCAL=1 docent. Pause with: nearbox stop   Remove everything: nearbox down
+Bypass once with DOCENT_LOCAL=1 docent. Pause with: tapetum stop   Remove everything: tapetum down
 EOF
     ;;
   down)
@@ -188,15 +180,15 @@ EOF
       echo "terminates the Luxor sandbox, and switches docent back to local."
       read -r -p "Continue? [y/N] " ans; [[ "$ans" =~ ^[Yy] ]] || { echo "Nothing changed."; exit 0; }
     fi
-    # In-flight `nearbox up` on this machine (never this process).
-    for p in $(pgrep -f "bin/nearbox up|src/gpu.ts|src/forward.ts|src/agent-setup.ts" || true); do
-      [ "$p" != "$$" ] && kill "$p" 2>/dev/null && echo "==> stopped running nearbox process $p" || true
+    # In-flight `tapetum up` on this machine (never this process).
+    for p in $(pgrep -f "bin/tapetum up|src/gpu.ts|src/forward.ts|src/agent-setup.ts" || true); do
+      [ "$p" != "$$" ] && kill "$p" 2>/dev/null && echo "==> stopped running tapetum process $p" || true
     done
     remove_shim
     stop_forward
     # Terminating the sandbox also kills anything it was still running for us
     # (e.g. a detached `gpushed up`), so do it before deleting the box.
-    echo "==> Terminating nearbox Luxor sandboxes"
+    echo "==> Terminating tapetum Luxor sandboxes"
     tsx src/teardown.ts || echo "    (teardown reported an error; check: luxor sandbox list)"
     gp="$(gpushed_bin)"
     if [ -n "$gp" ]; then
@@ -212,7 +204,7 @@ EOF
       echo "NOTE: gpushed isn't installed here, so the box may remain; run 'gpushed down' where it is." >&2
     fi
     rm -rf "$STATE"
-    echo "==> nearbox is down. 'nearbox up' starts fresh."
+    echo "==> tapetum is down. 'tapetum up' starts fresh."
     ;;
   stop)
     remove_shim
@@ -230,7 +222,7 @@ EOF
     if [ -f "$AGENT_FILE" ] && grep -q "^$AGENT_MARK" "$AGENT_FILE"; then echo "docent: GPU box ($AGENT_FILE)"
     elif [ -e "$SHIM" ] && grep -qE "$MARK" "$SHIM"; then echo "docent: GPU box (via shim)"; else echo "docent: local"; fi
     ;;
-  top) NEARBOX_GPUSHED="$(gpushed_bin)" tsx src/top.ts ;;
+  top) TAPETUM_GPUSHED="$(gpushed_bin)" tsx src/top.ts ;;
   forward) tsx src/forward.ts "$@" ;;
   diag) tsx src/diag.ts ;;
   *) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; [ "$cmd" = help ] || exit 1 ;;

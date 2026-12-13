@@ -1,16 +1,16 @@
 /**
- * nearbox top — live dashboard for the GPU-backed Docent agent: one screen.
+ * tapetum top — live dashboard for the GPU-backed Docent agent: one screen.
  *
  *   header   sandbox / box / tunnel state; at its right, one-line braille
  *            graphs of the box's CPU, GPU util, VRAM and power
  *   logs     the rest of the screen: the box agent's log (tail -F), the local
- *            tunnel log and nearbox command output (↑/↓ j/k PgUp/PgDn g/G scroll)
+ *            tunnel log and tapetum command output (↑/↓ j/k PgUp/PgDn g/G scroll)
  *
  * GPU stats and agent logs stream over your local `gpushed ssh` (same
  * account as the sandbox), so nothing extra runs on the sandbox.
  * Plain ANSI, no dependencies.
  *
- * `nearbox` with no arguments opens this. Keys run the nearbox commands,
+ * `tapetum` with no arguments opens this. Keys run the tapetum commands,
  * their output going to the logs:
  *   u up · s stop · d down (asks y/N) · L login · f reopen tunnel
  *   p pick the GPU plan for up (↑/↓ or j/k, Enter, Esc) · q quit
@@ -20,9 +20,9 @@ import { existsSync, readFileSync, statSync, openSync, readSync, closeSync } fro
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-const PORT = Number(process.env.NEARBOX_AGENT_PORT ?? 38540);
-const GPUSHED = process.env.NEARBOX_GPUSHED || "gpushed";
-const STATE = join(homedir(), ".config", "nearbox");
+const PORT = Number(process.env.TAPETUM_AGENT_PORT ?? 38540);
+const GPUSHED = process.env.TAPETUM_GPUSHED || "gpushed";
+const STATE = join(homedir(), ".config", "tapetum");
 const HISTORY = 120; // two samples per braille column of the mini graphs
 const LOG_KEEP = 2000;
 
@@ -152,16 +152,16 @@ function preparingLogs(): string | undefined {
 }
 
 // ---------------------------------------------------------------- up steps
-/** Stages of `nearbox up`, each entered when its output first shows a marker. */
+/** Stages of `tapetum up`, each entered when its output first shows a marker. */
 const STAGES: { title: string; marks: RegExp }[] = [
   { title: "sign-ins", marks: /^==> (Luxor|gpushed)/ },
-  { title: "sandbox", marks: /No sandbox yet|Sandbox is|Preparing ~\/nearbox|kept running/ },
+  { title: "sandbox", marks: /No sandbox yet|Sandbox is|Preparing ~\/tapetum|kept running/ },
   { title: "GPU box", marks: /Creating\/starting gpushed GPU box|Starting a fresh GPU box/ },
   { title: "connect", marks: /Testing SSH|Waiting for SSH/ },
   { title: "Docent + agent", marks: /Copying scripts to the GPU box|Installing Docent/ },
   { title: "tunnel", marks: /Starting the box and its Docent agent|Opening the sandbox -> box tunnel/ },
   { title: "models", marks: /^==> Model|^NOTE: couldn't enable/ },
-  { title: "docent → box", marks: /now runs against the GPU box|nearbox is up/ },
+  { title: "docent → box", marks: /now runs against the GPU box|tapetum is up/ },
 ];
 type Splash = { stage: number; started: number[]; detail: string;
   result?: "ok" | "fail"; error?: string; endedAt?: number };
@@ -179,11 +179,11 @@ function splashLine(raw: string): void {
 }
 
 // ---------------------------------------------------------------- commands
-// NEARBOX_HOME (Homebrew: opt/nearbox/libexec) survives `brew upgrade`; this
-// file's own folder (Cellar/nearbox/<version>) is deleted by it, which broke
+// TAPETUM_HOME (Homebrew: opt/tapetum/libexec) survives `brew upgrade`; this
+// file's own folder (Cellar/tapetum/<version>) is deleted by it, which broke
 // the keys of a dashboard left open across an upgrade.
-const HOME_DIR = process.env.NEARBOX_HOME && existsSync(process.env.NEARBOX_HOME) ? process.env.NEARBOX_HOME : join(import.meta.dirname, "..");
-const NEARBOX = process.env.NEARBOX_BIN || join(HOME_DIR, "bin", "nearbox"); // override: tests
+const HOME_DIR = process.env.TAPETUM_HOME && existsSync(process.env.TAPETUM_HOME) ? process.env.TAPETUM_HOME : join(import.meta.dirname, "..");
+const TAPETUM = process.env.TAPETUM_BIN || join(HOME_DIR, "bin", "tapetum"); // override: tests
 /** This tool's version, from the package.json it ships with. */
 const VERSION = (() => {
   try { return JSON.parse(readFileSync(join(import.meta.dirname, "..", "package.json"), "utf8")).version as string; } catch { return "?"; }
@@ -224,8 +224,8 @@ let flash = "";
 
 function runCommand(name: string, args: string[] = []): void {
   if (running) { flash = `'${running.name}' is still running`; return; }
-  log(`[nearbox] ▶ nearbox ${[name, ...args].join(" ")}${name === "up" ? `  (plan ${plan})` : ""}`);
-  const child = spawn("bash", [NEARBOX, name, ...args], {
+  log(`[tapetum] ▶ tapetum ${[name, ...args].join(" ")}${name === "up" ? `  (plan ${plan})` : ""}`);
+  const child = spawn("bash", [TAPETUM, name, ...args], {
     cwd: HOME_DIR, // our own cwd may be an upgraded-away version folder
     stdio: ["ignore", "pipe", "pipe"],
     env: { ...process.env, GPUSHED_PLAN: plan },
@@ -246,7 +246,7 @@ function runCommand(name: string, args: string[] = []): void {
   child.stdout!.on("data", onData);
   child.stderr!.on("data", onData);
   child.on("close", (code) => {
-    log(`[nearbox] ${code === 0 ? "✔" : "✘"} ${name} ${code === 0 ? "done" : `failed (exit ${code})`}`);
+    log(`[tapetum] ${code === 0 ? "✔" : "✘"} ${name} ${code === 0 ? "done" : `failed (exit ${code})`}`);
     running = undefined;
     if (name === "up" && splash) {
       splash.result = code === 0 ? "ok" : "fail";
@@ -281,10 +281,10 @@ function onKey(k: string): void {
       if (running) { flash = `'${running.name}' is still running`; return; }
       process.stdout.write("\x1b[?25h\x1b[?1049l");
       process.stdin.setRawMode?.(false);
-      const r = spawnSync("bash", [NEARBOX, "login"], { cwd: HOME_DIR, stdio: "inherit", env: { ...process.env, GPUSHED_PLAN: plan } });
+      const r = spawnSync("bash", [TAPETUM, "login"], { cwd: HOME_DIR, stdio: "inherit", env: { ...process.env, GPUSHED_PLAN: plan } });
       process.stdin.setRawMode?.(true);
       process.stdout.write("\x1b[?1049h\x1b[?25l");
-      log(`[nearbox] ${r.status === 0 ? "✔ login done" : `✘ login failed (exit ${r.status})`}`);
+      log(`[tapetum] ${r.status === 0 ? "✔ login done" : `✘ login failed (exit ${r.status})`}`);
       break;
     }
     case "f": runCommand("forward", ["--detach"]); break;
@@ -413,11 +413,11 @@ function miniGraphs(gw: number): string[] {
 }
 
 /** Log lines tinted by their source tag. */
-const LOG_COLORS: Record<string, number> = { agent: 32, tunnel: 36, gpu: 34, top: 90, nearbox: 35 };
+const LOG_COLORS: Record<string, number> = { agent: 32, tunnel: 36, gpu: 34, top: 90, tapetum: 35 };
 function logColor(l: string): number {
   if (/error|failed|✘|denied|refused/i.test(l)) return 31;
   const tag = l.match(/^\[(\w+)\]/)?.[1] ?? "";
-  return LOG_COLORS[tag] ?? 33; // nearbox command output: yellow
+  return LOG_COLORS[tag] ?? 33; // tapetum command output: yellow
 }
 
 /** A log line as screen rows `w` wide: long lines wrap, continuations indented. */
@@ -521,7 +521,7 @@ function render(): void {
   const gw = Math.min(24, W - 60 - miniWidth(0));
   const minis = gw >= 6;
   const room = W - 34 - VERSION.length - (minis ? miniWidth(gw) + 1 : 0);
-  out.push(bold(" nearbox ") + c(36, `v${VERSION}`) + " " + dim(new Date().toLocaleTimeString()) +
+  out.push(bold(" tapetum ") + c(36, `v${VERSION}`) + " " + dim(new Date().toLocaleTimeString()) +
     (running ? "  " + c(33, `● running: ${running.name}`) + (cmdLine ? dim(`  ${cmdLine}`.slice(0, Math.max(0, room - running.name.length))) : "") : ""));
   out.push(` sandbox ${sandboxLabel()}`);
   out.push(` box     ${c(stateColor, box.status.padEnd(10))} ${box.plan} ${dim(box.name)}  ${box.ip}`);
@@ -579,8 +579,8 @@ setInterval(() => { void sampleLatency(); tailForwardLog(); render(); }, 1_000);
 stream("gpu", `while :; do echo "G $(nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw,power.limit --format=csv,noheader,nounits | head -1)"; echo "C $(head -1 /proc/stat)"; sleep 2; done`, onBox);
 stream("agent", "tail -n 20 -F ~/.smartloop/server.log 2>/dev/null", (l) => { agentSeen = true; log(`[agent] ${l}`); });
 process.stdout.on("resize", render);
-if (!existsSync(join(STATE, "luxor-session.json"))) log("[nearbox] no sandbox yet: press u to bring it all up (sandbox → GPU box → Docent), p to pick the GPU first");
-// `nearbox up` in a terminal lands here with --run up: start it, steps above the logs.
+if (!existsSync(join(STATE, "luxor-session.json"))) log("[tapetum] no sandbox yet: press u to bring it all up (sandbox → GPU box → Docent), p to pick the GPU first");
+// `tapetum up` in a terminal lands here with --run up: start it, steps above the logs.
 const runArg = process.argv.indexOf("--run");
 if (runArg > 0 && process.argv[runArg + 1]) runCommand(process.argv[runArg + 1]);
 // The steps' spinner wants faster frames than the 1 s data tick.

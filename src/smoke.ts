@@ -1,11 +1,11 @@
 /**
- * Clean-room smoke test: clone the pushed nearbox repo into a fresh
+ * Clean-room smoke test: clone the pushed tapetum repo into a fresh
  * Luxor Sandbox VM and run install/build/test there.
  *
  * Usage:
  *   (LUXOR_API_KEY is optional when the luxor CLI is signed in — `luxor auth token`)
- *   export NEARBOX_REPO_URL=https://github.com/<you>/nearbox
- *   export NEARBOX_BRANCH=main            # optional
+ *   export TAPETUM_REPO_URL=https://github.com/<you>/tapetum
+ *   export TAPETUM_BRANCH=main            # optional
  *   export GITHUB_TOKEN=ghp_...           # optional, for private repos
  *   npm run smoke
  *
@@ -19,12 +19,12 @@ import {
 import { buildSmokePlan, commandIn } from "./lib/plan.js";
 import { resolveLuxorApiKey } from "./lib/auth.js";
 
-const repoUrl = process.env.NEARBOX_REPO_URL;
+const repoUrl = process.env.TAPETUM_REPO_URL;
 if (!repoUrl) {
-  console.error("Set NEARBOX_REPO_URL to the repo you gpushed (https URL).");
+  console.error("Set TAPETUM_REPO_URL to the repo you gpushed (https URL).");
   process.exit(1);
 }
-const plan = buildSmokePlan(repoUrl, process.env.NEARBOX_BRANCH);
+const plan = buildSmokePlan(repoUrl, process.env.TAPETUM_BRANCH);
 
 resolveLuxorApiKey(); // env LUXOR_API_KEY, else `luxor auth token` from the signed-in CLI
 
@@ -33,12 +33,12 @@ const sandbox = new LuxorSandbox(); // reads LUXOR_API_KEY from env
 let session;
 try {
   session = await sandbox.createAndWait({
-    name: `nearbox-smoke-${Date.now()}`,
+    name: `tapetum-smoke-${Date.now()}`,
     cpuCores: 4,
     memoryMb: 8192,
     diskSizeGb: 20, // docs: 20 GB for cloning repos + installing deps
     maxDurationMs: 30 * 60 * 1000,
-    tags: ["nearbox", "smoke"],
+    tags: ["tapetum", "smoke"],
     ...(process.env.GITHUB_TOKEN
       ? { githubToken: process.env.GITHUB_TOKEN }
       : {}),
@@ -77,4 +77,4 @@ try {
 }
 
 if (failed) process.exit(1);
-console.log("\nSmoke test passed: nearbox builds and tests clean on Luxor.");
+console.log("\nSmoke test passed: tapetum builds and tests clean on Luxor.");

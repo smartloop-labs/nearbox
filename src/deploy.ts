@@ -1,5 +1,5 @@
 /**
- * nearbox hackathon deploy:
+ * tapetum hackathon deploy:
  *   1. Create an always-on Luxor sandbox (random name, e.g. "swift-otter-3f2a") — your entry point via `luxor sandbox ssh`.
  *   2. Upload provisioning scripts + your local gpushed auth state (~/.gpushed) to it.
  *   3. Provision the sandbox (tmux, git, jq, Node, gpushed client).
@@ -8,7 +8,7 @@
  *
  * Usage:
  *   (LUXOR_API_KEY is optional when the luxor CLI is signed in — `luxor auth token`)
- *   export NEARBOX_REPO=git@github.com:you/nearbox.git   # optional, cloned on the GPU box
+ *   export TAPETUM_REPO=git@github.com:you/tapetum.git   # optional, cloned on the GPU box
  *   export GPUSHED_PLAN=l4                                # optional, default l4 (use l4-ondemand to avoid spot reclaims)
  *   npm run deploy            # everything
  *   npm run deploy:sandbox-only
@@ -27,7 +27,7 @@ import { SESSION_FILE, ensureStateDir, recordSandbox, sandboxName } from "./lib/
 // Random per sandbox, so one account can run many side by side.
 const SANDBOX_NAME = sandboxName();
 const GPU_PLAN = process.env.GPUSHED_PLAN ?? "l4";
-const REPO = process.env.NEARBOX_REPO ?? "";
+const REPO = process.env.TAPETUM_REPO ?? "";
 const sandboxOnly = process.argv.includes("--sandbox-only");
 
 resolveLuxorApiKey(); // env LUXOR_API_KEY, else `luxor auth token` from the signed-in CLI
@@ -39,7 +39,7 @@ const session = await sandbox.createAndWait({
   name: SANDBOX_NAME,
   cpuCores: 4,
   memoryMb: 8192,
-  tags: ["nearbox"],
+  tags: ["tapetum"],
 });
 
 // Saved so `npm run pause|resume|status|teardown` can find this sandbox.
@@ -64,13 +64,13 @@ async function run(label: string, cmd: string): Promise<string> {
 
 // --- 1. Upload provisioning scripts -----------------------------------------
 const scriptsDir = join(process.cwd(), "scripts");
-await run("Preparing ~/nearbox/scripts on the sandbox", "mkdir -p ~/nearbox/scripts");
+await run("Preparing ~/tapetum/scripts on the sandbox", "mkdir -p ~/tapetum/scripts");
 for (const name of readdirSync(scriptsDir)) {
   if (!name.endsWith(".sh")) continue;
   const b64 = readFileSync(join(scriptsDir, name)).toString("base64");
   await run(
     `Uploading ${name}`,
-    `echo '${b64}' | base64 -d > ~/nearbox/scripts/${name} && chmod +x ~/nearbox/scripts/${name}`,
+    `echo '${b64}' | base64 -d > ~/tapetum/scripts/${name} && chmod +x ~/tapetum/scripts/${name}`,
   );
 }
 
@@ -90,7 +90,7 @@ if (existsSync(gpushedDir)) {
 }
 
 // --- 3. Provision the sandbox ------------------------------------------------
-await run("Provisioning the sandbox", "bash ~/nearbox/scripts/sandbox-setup.sh");
+await run("Provisioning the sandbox", "bash ~/tapetum/scripts/sandbox-setup.sh");
 
 // --- 4. Bring up the GPU box and install Docent on it ------------------------
 if (!sandboxOnly) {
@@ -102,10 +102,10 @@ if (!sandboxOnly) {
       "Waiting for the box SSH to answer",
       `${path}; for i in $(seq 1 24); do gpushed ssh true 2>/dev/null && exit 0; sleep 5; done; exit 1`,
     );
-    await run("Copying scripts to the GPU box", `${path}; gpushed cp ~/nearbox/scripts :`);
+    await run("Copying scripts to the GPU box", `${path}; gpushed cp ~/tapetum/scripts :`);
     await run(
       "Installing Docent on the GPU box (tmux session 'docent')",
-      `${path}; gpushed ssh "NEARBOX_REPO='${REPO}' bash ~/scripts/gpu-setup.sh"`,
+      `${path}; gpushed ssh "TAPETUM_REPO='${REPO}' bash ~/scripts/gpu-setup.sh"`,
     );
   } catch (err) {
     console.error(`\nGPU step failed: ${(err as Error).message}`);
@@ -114,8 +114,8 @@ if (!sandboxOnly) {
         "  luxor sandbox ssh\n" +
         "  gpushed balance && gpushed topup   # if credit is low\n" +
         "  gpushed up " + GPU_PLAN + "\n" +
-        "  gpushed cp ~/nearbox/scripts :\n" +
-        `  gpushed ssh "NEARBOX_REPO='${REPO}' bash ~/scripts/gpu-setup.sh"`,
+        "  gpushed cp ~/tapetum/scripts :\n" +
+        `  gpushed ssh "TAPETUM_REPO='${REPO}' bash ~/scripts/gpu-setup.sh"`,
     );
     process.exitCode = 1;
   }

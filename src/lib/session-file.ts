@@ -1,5 +1,5 @@
 /**
- * Where nearbox keeps the Luxor sandbox it created: ~/.config/nearbox, not the
+ * Where tapetum keeps the Luxor sandbox it created: ~/.config/tapetum, not the
  * install folder, so a Homebrew upgrade (which replaces that folder) keeps it.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -7,7 +7,7 @@ import { randomBytes } from "node:crypto";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-export const STATE_DIR = process.env.NEARBOX_STATE_DIR || join(homedir(), ".config", "nearbox");
+export const STATE_DIR = process.env.TAPETUM_STATE_DIR || join(homedir(), ".config", "tapetum");
 export const SESSION_FILE = join(STATE_DIR, "luxor-session.json");
 
 export function ensureStateDir(): void {
@@ -32,9 +32,9 @@ const ADJ = ["amber", "brisk", "calm", "clever", "dusty", "eager", "fuzzy", "gen
 const NOUN = ["badger", "comet", "falcon", "fern", "gecko", "heron", "koala", "lynx", "maple", "moose", "newt", "otter",
   "panda", "pebble", "quail", "raven", "robin", "salmon", "tiger", "walrus", "willow", "yak", "zebra", "orca"];
 
-/** A fresh sandbox name like "swift-otter-3f2a" (NEARBOX_SANDBOX_NAME overrides). */
+/** A fresh sandbox name like "swift-otter-3f2a" (TAPETUM_SANDBOX_NAME overrides). */
 export function sandboxName(): string {
-  if (process.env.NEARBOX_SANDBOX_NAME) return process.env.NEARBOX_SANDBOX_NAME;
+  if (process.env.TAPETUM_SANDBOX_NAME) return process.env.TAPETUM_SANDBOX_NAME;
   const b = randomBytes(4);
   return `${ADJ[b[0] % ADJ.length]}-${NOUN[b[1] % NOUN.length]}-${b.subarray(2).toString("hex")}`;
 }

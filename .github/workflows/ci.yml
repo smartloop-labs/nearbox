@@ -19,5 +19,5 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
-      - run: bash -n bin/nearbox bin/warp bin/docent-shim scripts/*.sh
+      - run: bash -n bin/tapetum bin/docent-shim scripts/*.sh
       - run: npm test

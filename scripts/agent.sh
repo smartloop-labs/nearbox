@@ -12,9 +12,9 @@ if ! command -v luxor >/dev/null 2>&1; then
   exit 1
 fi
 
-# Make sure ~/nearbox/scripts are (they're copied there by
+# Make sure ~/tapetum/scripts are (they're copied there by
 # deploy; refresh only if stale/missing so this stays fast).
-luxor sandbox ssh "test -x ~/nearbox/scripts/agent-sandbox.sh" 2>/dev/null || \
-  luxor sandbox ssh "mkdir -p ~/nearbox"
+luxor sandbox ssh "test -x ~/tapetum/scripts/agent-sandbox.sh" 2>/dev/null || \
+  luxor sandbox ssh "mkdir -p ~/tapetum"
 
-exec luxor sandbox ssh "exec ~/nearbox/scripts/agent-sandbox.sh"
+exec luxor sandbox ssh "exec ~/tapetum/scripts/agent-sandbox.sh"

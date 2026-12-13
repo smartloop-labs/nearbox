@@ -19,7 +19,7 @@ import { resolveLuxorApiKey } from "./lib/auth.js";
 import { keepSandboxAlive } from "./lib/keepalive.js";
 import { SESSION_FILE } from "./lib/session-file.js";
 
-const PORT = Number(process.env.NEARBOX_AGENT_PORT ?? 38540);
+const PORT = Number(process.env.TAPETUM_AGENT_PORT ?? 38540);
 if (!existsSync(SESSION_FILE)) {
   console.error(`No ${SESSION_FILE} found. Run 'npm run deploy' first.`);
   process.exit(1);
@@ -68,23 +68,22 @@ const tunnelCmd = [
   `if curl -sf --max-time 3 http://127.0.0.1:${PORT}/health >/dev/null; then echo tunnel-already-up; exit 0; fi`,
   // Stop the previous tunnel by its recorded pid. (A pkill -f pattern also
   // matched this very shell, whose command line contains it, and killed it.)
-  // ~/.warp-forward.pid: a tunnel opened before the rename to nearbox.
-  `for f in ~/.nearbox-forward.pid ~/.warp-forward.pid; do [ -f "$f" ] && { kill "$(cat "$f")" 2>/dev/null || true; rm -f "$f"; }; done; true`,
+  `for f in ~/.tapetum-forward.pid; do [ -f "$f" ] && { kill "$(cat "$f")" 2>/dev/null || true; rm -f "$f"; }; done; true`,
   `ip=$(gpushed status | grep -oE '([0-9]{1,3}\\.){3}[0-9]{1,3}' | head -1)`,
   `[ -n "$ip" ] || { echo 'no box IP in gpushed status'; exit 1; }`,
-  `nohup ssh -N -L ${PORT}:127.0.0.1:${boxPort} -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o StrictHostKeyChecking=accept-new -i ~/.gpushed/state/box_ssh_key boxuser@$ip > /tmp/nearbox-forward.log 2>&1 < /dev/null & echo $! > ~/.nearbox-forward.pid`,
+  `nohup ssh -N -L ${PORT}:127.0.0.1:${boxPort} -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o StrictHostKeyChecking=accept-new -i ~/.gpushed/state/box_ssh_key boxuser@$ip > /tmp/tapetum-forward.log 2>&1 < /dev/null & echo $! > ~/.tapetum-forward.pid`,
   `for i in $(seq 1 15); do curl -sf --max-time 2 http://127.0.0.1:${PORT}/health >/dev/null && { echo tunnel-up; exit 0; }; sleep 2; done`,
-  `cat /tmp/nearbox-forward.log; exit 1`,
+  `cat /tmp/tapetum-forward.log; exit 1`,
 ].join("; ");
 await run("Opening the sandbox -> box tunnel", tunnelCmd);
 
-// 3. Laptop -> sandbox hop. --detach (used by `nearbox up` and the docent
+// 3. Laptop -> sandbox hop. --detach (used by `tapetum up` and the docent
 // shim) leaves it running in the background and records its pid.
 // ssh flags only pass through after the session id and a "--": with
 // --session, or without "--", luxor rejects -N ("flag provided but not defined").
 const sshArgs = ["sandbox", "ssh", sessionId, "--", "-N", "-L", `${PORT}:127.0.0.1:${PORT}`];
 if (process.argv.includes("--detach")) {
-  const stateDir = join(homedir(), ".config", "nearbox");
+  const stateDir = join(homedir(), ".config", "tapetum");
   mkdirSync(stateDir, { recursive: true });
   const pidFile = join(stateDir, "forward.pid");
   if (existsSync(pidFile)) {

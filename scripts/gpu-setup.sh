@@ -15,15 +15,14 @@ docent --version || true
 install -m755 "$HOME/scripts/agent-box.sh" "$HOME/.local/bin/agent"
 
 echo "--- project"
-if [ -n "${NEARBOX_REPO:-}" ] && [ ! -d "$HOME/nearbox" ] && [ ! -d "$HOME/warp" ]; then
-  git clone "$NEARBOX_REPO" "$HOME/nearbox"
+if [ -n "${TAPETUM_REPO:-}" ] && [ ! -d "$HOME/tapetum" ]; then
+  git clone "$TAPETUM_REPO" "$HOME/tapetum"
 fi
 WORKDIR="$HOME"
-# ~/warp: the folder from before the rename to nearbox, on boxes made then.
-for d in "$HOME/nearbox" "$HOME/warp"; do [ -d "$d" ] && { WORKDIR="$d"; break; }; done
+[ -d "$HOME/tapetum" ] && WORKDIR="$HOME/tapetum"
 
 echo "--- agent + base models (pre-download, headless; pinned port for forwarding)"
-export SLP_PORT="${NEARBOX_AGENT_PORT:-38540}"
+export SLP_PORT="${TAPETUM_AGENT_PORT:-38540}"
 grep -q 'SLP_PORT' ~/.bashrc 2>/dev/null || echo "export SLP_PORT=$SLP_PORT" >> ~/.bashrc
 docent agent start || echo "NOTE: agent start failed; the first 'docent' run will retry setup."
 curl -sf "http://127.0.0.1:$SLP_PORT/health" || echo "NOTE: agent health check failed; inspect with 'docent agent status' on the box."
@@ -43,6 +42,6 @@ GPU box ready. From your side, one command:
   luxor sandbox ssh agent    # sandbox -> box -> tmux with Docent running
 Or on this box just run: agent
 First time inside Docent: /models, then enable the models
-listed in ~/nearbox-models.txt (downloaded on enable).
+listed in ~/tapetum-models.txt (downloaded on enable).
 Detach with Ctrl-b d — Docent keeps working with your laptop closed.
 DONE

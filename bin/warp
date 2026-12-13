@@ -1,3 +1,0 @@
-#!/usr/bin/env bash
-# warp was renamed to nearbox; this keeps old commands and installs working.
-exec bash "$(dirname "$(readlink -f "$0")")/nearbox" "$@"

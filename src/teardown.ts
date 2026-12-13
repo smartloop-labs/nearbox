@@ -21,8 +21,8 @@ async function main(): Promise<void> {
   }
 
   // Also clean up sandboxes this machine created earlier and lost track of
-  // (e.g. a half-finished deploy). Only ours: other sandboxes tagged nearbox
-  // may belong to other machines or setups (NEARBOX_STATE_DIR) of the account.
+  // (e.g. a half-finished deploy). Only ours: other sandboxes tagged tapetum
+  // may belong to other machines or setups (TAPETUM_STATE_DIR) of the account.
   for (const id of createdSandboxes()) {
     try {
       const s = await sandbox.get(id);
@@ -34,7 +34,7 @@ async function main(): Promise<void> {
   }
   if (existsSync(CREATED_FILE)) unlinkSync(CREATED_FILE);
 
-  console.log("This machine's nearbox sandboxes terminated. Note: self-terminated disks are not recoverable.");
+  console.log("This machine's tapetum sandboxes terminated. Note: self-terminated disks are not recoverable.");
 }
 
 main().catch((err) => {

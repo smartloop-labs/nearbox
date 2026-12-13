@@ -38,8 +38,8 @@ async function run(label: string, cmd: string) {
 
 await run("Sandbox state", `echo "${session.state} / ${session.id}"`);
 await run(
-  "Last setup step (~/nearbox-step.log + exit code)",
-  "tail -20 ~/nearbox-step.log 2>/dev/null || echo '(no step log)'; echo \"last step exit: $(cat ~/nearbox-step.exit 2>/dev/null || echo none)\"",
+  "Last setup step (~/tapetum-step.log + exit code)",
+  "tail -20 ~/tapetum-step.log 2>/dev/null || echo '(no step log)'; echo \"last step exit: $(cat ~/tapetum-step.exit 2>/dev/null || echo none)\"",
 );
 const status = await run("gpushed status", `${path}; (gpushed status || true)`);
 const ip = status.match(/\b(?:\d{1,3}\.){3}\d{1,3}\b/)?.[0];

@@ -1,16 +1,16 @@
 /**
  * Runs on your machine once the tunnel is up (localhost:PORT -> box agent):
- * download + enable NEARBOX_MODELS on the box (empty by default; normally you
+ * download + enable TAPETUM_MODELS on the box (empty by default; normally you
  * pick models from your local docent's /models). No Smartloop sign-in: the
  * box's agent runs local models without one. Sign in from docent's /login
  * only if you want Smartloop's cloud features.
  *
- * Usage: npm run agent-setup   (nearbox up calls it)
+ * Usage: npm run agent-setup   (tapetum up calls it)
  */
 
-const PORT = Number(process.env.NEARBOX_AGENT_PORT ?? 38540);
+const PORT = Number(process.env.TAPETUM_AGENT_PORT ?? 38540);
 const API = `http://127.0.0.1:${PORT}/v1`;
-const MODELS = (process.env.NEARBOX_MODELS ?? "").split(/\s+/).filter(Boolean);
+const MODELS = (process.env.TAPETUM_MODELS ?? "").split(/\s+/).filter(Boolean);
 
 async function json(path: string, init?: RequestInit): Promise<any> {
   const res = await fetch(`${API}${path}`, {
@@ -87,7 +87,7 @@ async function enableModels(): Promise<void> {
 try {
   await fetch(`http://127.0.0.1:${PORT}/health`);
 } catch {
-  console.error(`No agent on localhost:${PORT}. Run 'nearbox forward --detach' (or 'nearbox up') first.`);
+  console.error(`No agent on localhost:${PORT}. Run 'tapetum forward --detach' (or 'tapetum up') first.`);
   process.exit(1);
 }
 await enableModels();

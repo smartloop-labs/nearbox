@@ -122,22 +122,17 @@ function tailForwardLog(): void {
   for (const l of b.toString().split("\n")) if (l.trim()) log(`[tunnel] ${l}`);
 }
 
-// ---------------------------------------------------------------- splash (up)
-const LOGO = [
-  "█▄  █ █▀▀▀ ▄▀▀▀▄ █▀▀▀▄ █▀▀▀▄ ▄▀▀▀▄ ▀▄ ▄▀",
-  "█ ▀▄█ █▀▀  █▀▀▀█ █▀▀▀▄ █▀▀▀▄ █   █  ▄▀▄ ",
-  "▀   ▀ ▀▀▀▀ ▀   ▀ ▀   ▀ ▀▀▀▀   ▀▀▀  ▀   ▀",
-];
+// ---------------------------------------------------------------- up steps
 /** Stages of `nearbox up`, each entered when its output first shows a marker. */
 const STAGES: { title: string; marks: RegExp }[] = [
-  { title: "Sign-ins (Luxor, gpushed)", marks: /^==> (Luxor|gpushed)/ },
-  { title: "Luxor sandbox", marks: /No sandbox yet|Sandbox is|Preparing ~\/nearbox|kept running/ },
+  { title: "sign-ins", marks: /^==> (Luxor|gpushed)/ },
+  { title: "sandbox", marks: /No sandbox yet|Sandbox is|Preparing ~\/nearbox|kept running/ },
   { title: "GPU box", marks: /Creating\/starting gpushed GPU box|Starting a fresh GPU box/ },
-  { title: "Connecting to the box", marks: /Testing SSH|Waiting for SSH/ },
-  { title: "Installing Docent + agent", marks: /Copying scripts to the GPU box|Installing Docent/ },
-  { title: "Tunnel to this machine", marks: /Starting the box and its Docent agent|Opening the sandbox -> box tunnel/ },
-  { title: "Models", marks: /^==> Model|^NOTE: couldn't enable/ },
-  { title: "docent → GPU box", marks: /now runs against the GPU box|nearbox is up/ },
+  { title: "connect", marks: /Testing SSH|Waiting for SSH/ },
+  { title: "Docent + agent", marks: /Copying scripts to the GPU box|Installing Docent/ },
+  { title: "tunnel", marks: /Starting the box and its Docent agent|Opening the sandbox -> box tunnel/ },
+  { title: "models", marks: /^==> Model|^NOTE: couldn't enable/ },
+  { title: "docent → box", marks: /now runs against the GPU box|nearbox is up/ },
 ];
 type Splash = { stage: number; started: number[]; detail: string;
   result?: "ok" | "fail"; error?: string; endedAt?: number };
@@ -160,6 +155,10 @@ function splashLine(raw: string): void {
 // the keys of a dashboard left open across an upgrade.
 const HOME_DIR = process.env.NEARBOX_HOME && existsSync(process.env.NEARBOX_HOME) ? process.env.NEARBOX_HOME : join(import.meta.dirname, "..");
 const NEARBOX = process.env.NEARBOX_BIN || join(HOME_DIR, "bin", "nearbox"); // override: tests
+/** This tool's version, from the package.json it ships with. */
+const VERSION = (() => {
+  try { return JSON.parse(readFileSync(join(import.meta.dirname, "..", "package.json"), "utf8")).version as string; } catch { return "?"; }
+})();
 /** A row of `gpushed plans`. Until that answers (or if it can't), the fallback list. */
 type Plan = { name: string; gpu: string; price: string; stopped: string; status: string };
 let plans: Plan[] = [
@@ -223,7 +222,8 @@ function runCommand(name: string, args: string[] = []): void {
     if (name === "up" && splash) {
       splash.result = code === 0 ? "ok" : "fail";
       splash.endedAt = Date.now();
-      if (code === 0) { splash.stage = STAGES.length; setTimeout(() => { if (splash?.result === "ok") { splash = undefined; render(); } }, 4_000); }
+      // Done: the steps fold away after a moment; a failure stays until Esc or the next up.
+      if (code === 0) { splash.stage = STAGES.length; setTimeout(() => { if (splash?.result === "ok") { splash = undefined; render(); } }, 8_000); }
     }
     sampleBox();
   });
@@ -231,9 +231,9 @@ function runCommand(name: string, args: string[] = []): void {
 
 function onKey(k: string): void {
   flash = "";
-  if (splash?.result && !["q", "Q", "u", "\x03"].includes(k)) { splash = undefined; render(); return; }
+  if (splash?.result && k === "\x1b") { splash = undefined; render(); return; }
   if (picker) { onPickerKey(k); render(); return; }
-  if (!confirming && !splash && onLogKey(k)) { render(); return; }
+  if (!confirming && onLogKey(k)) { render(); return; }
   if (confirming) {
     confirming = false;
     if (k === "y" || k === "Y") runCommand("down", ["-y"]);
@@ -259,7 +259,6 @@ function onKey(k: string): void {
       break;
     }
     case "f": runCommand("forward", ["--detach"]); break;
-    case "l": case "\x1b": splash = undefined; break; // from the up splash to the logs
     case "d":
       if (running) { flash = `'${running.name}' is still running`; return; }
       confirming = true; break;
@@ -392,34 +391,38 @@ function tintLog(l: string): string {
 
 const last = (k: string) => series[k].at(-1) ?? 0;
 
-function renderSplash(out: string[], W: number): void {
+/**
+ * The steps of a running (or just finished) up, above the logs on the same
+ * screen: a row of stage chips (wrapped to the width), then the current
+ * detail or the outcome.
+ */
+function renderSteps(out: string[], W: number): void {
   const sp = splash!;
-  const pad = (s: string, len: number) => " ".repeat(Math.max(0, Math.floor((W - len) / 2))) + s;
-  out.push("");
-  for (const l of LOGO) out.push(pad(c(36, l), l.length));
-  const sub = `Docent on your ${plan.toUpperCase()}, from anywhere`;
-  out.push(pad(dim(sub), sub.length));
-  out.push("");
   const spin = SPIN[Math.floor(Date.now() / 100) % SPIN.length];
   const secs = (ms: number) => `${Math.round(ms / 1000)}s`;
-  STAGES.forEach((st, i) => {
-    let icon: string, title = st.title, time = "";
+  const chips = STAGES.map((st, i) => {
     const t0 = sp.started[i], t1 = sp.started[i + 1] ?? sp.endedAt ?? Date.now();
-    if (i < sp.stage || sp.result === "ok") { icon = c(32, "✔"); time = t0 ? dim(secs(t1 - t0)) : ""; }
-    else if (i === sp.stage) {
-      icon = sp.result === "fail" ? c(31, "✘") : c(33, spin);
-      title = bold(title); time = t0 ? dim(secs((sp.endedAt ?? Date.now()) - t0)) : "";
-    } else { icon = dim("·"); title = dim(title); }
-    out.push(`        ${icon}  ${title} ${time}`);
-    if (i === sp.stage && !sp.result && sp.detail) out.push(`           ${dim(sp.detail.slice(0, W - 14))}`);
+    if (i < sp.stage || sp.result === "ok") return { text: `✔ ${st.title}${t0 ? ` ${secs(t1 - t0)}` : ""}`, paint: (x: string) => c(32, x) };
+    if (i === sp.stage) {
+      const icon = sp.result === "fail" ? "✘" : spin;
+      return { text: `${icon} ${st.title}${t0 ? ` ${secs((sp.endedAt ?? Date.now()) - t0)}` : ""}`, paint: (x: string) => c(sp.result === "fail" ? 31 : 33, bold(x)) };
+    }
+    return { text: `· ${st.title}`, paint: dim };
   });
-  out.push("");
-  if (sp.result === "ok") {
-    out.push(c(42, c(30, "  Ready  ")) + "  run " + bold("docent") + ": it runs on the GPU box " + dim("(in a terminal opened earlier, run hash -r first)"));
-  } else if (sp.result === "fail") {
-    out.push(c(41, "  up failed  ") + "  " + (sp.error ?? "press l for the logs").slice(0, W - 18));
-    out.push(dim("  l: logs · u: try again · any other key: back to the dashboard"));
+  let line = " " + c(36, bold("up")) + dim(` ${plan} `), len = 4 + plan.length;
+  for (const ch of chips) {
+    if (len + ch.text.length + 3 > W) { out.push(line); line = "      "; len = 6; }
+    line += (len > 6 ? dim(" › ") : "") + ch.paint(ch.text); len += ch.text.length + 3;
   }
+  out.push(line);
+  if (sp.result === "ok") {
+    out.push(" " + c(42, c(30, " ready ")) + "  run " + bold("docent") + ": it runs on the GPU box " + dim("(in a terminal opened earlier, run hash -r first)"));
+  } else if (sp.result === "fail") {
+    out.push(" " + c(41, " up failed ") + "  " + (sp.error ?? "see the logs below").slice(0, W - 16) + dim("   u: try again · Esc: hide"));
+  } else if (sp.detail) {
+    out.push("      " + dim(sp.detail.slice(0, W - 8)));
+  }
+  out.push(dim("─".repeat(W)));
 }
 
 function renderPicker(out: string[], W: number): void {
@@ -442,6 +445,26 @@ function renderPicker(out: string[], W: number): void {
   if (!plans.some((p) => p.price)) out.push(dim("  (fetching prices from gpushed plans…)"));
 }
 
+/**
+ * The bottom bar: every shortcut as `[k] label` on a full-width band, with the
+ * flash message or scroll state at its right.
+ */
+function shortcutBar(W: number): string {
+  const BG = "\x1b[48;5;236m", KEY = "\x1b[1;36m", OFF = "\x1b[22;39m";
+  const keys: [string, string][] = [["u", "up"], ["s", "stop"], ["d", "down"], ["L", "login"], ["f", "tunnel"],
+    ["p", `gpu: ${plan}`], ["↑↓", "scroll"], ["q", "quit"]];
+  let left = "", len = 0;
+  for (const [k, label] of keys) {
+    const piece = ` [${k}] ${label} `;
+    if (len + piece.length > W) break;
+    left += ` ${KEY}[${k}]${OFF} ${label} `; len += piece.length;
+  }
+  const note = flash || (logView.back ? `${logView.back} lines back · G follow` : "");
+  const right = note && len + note.length + 2 <= W ? `\x1b[33m${note}\x1b[39m ` : "";
+  const gap = Math.max(0, W - len - (right ? note.length + 1 : 0));
+  return BG + left + " ".repeat(gap) + right + "\x1b[0m";
+}
+
 function render(): void {
   const W = process.stdout.columns || 100, H = process.stdout.rows || 30;
   const stateColor = box.status === "running" ? 32 : box.status === "no box" ? 31 : 33;
@@ -449,8 +472,8 @@ function render(): void {
   // Mini GPU graphs at the header's right, as wide as the room beside it allows.
   const gw = Math.min(24, W - 60 - miniWidth(0));
   const minis = gw >= 6;
-  const room = W - 34 - (minis ? miniWidth(gw) + 1 : 0);
-  out.push(bold(" nearbox ") + dim(new Date().toLocaleTimeString()) +
+  const room = W - 34 - VERSION.length - (minis ? miniWidth(gw) + 1 : 0);
+  out.push(bold(" nearbox ") + c(36, `v${VERSION}`) + " " + dim(new Date().toLocaleTimeString()) +
     (running ? "  " + c(33, `● running: ${running.name}`) + (cmdLine ? dim(`  ${cmdLine}`.slice(0, Math.max(0, room - running.name.length))) : "") : ""));
   out.push(` sandbox ${sandboxLabel()}`);
   out.push(` box     ${c(stateColor, box.status.padEnd(10))} ${box.plan} ${dim(box.name)}  ${box.ip}`);
@@ -464,9 +487,9 @@ function render(): void {
   out.push(dim("─".repeat(W)));
   if (picker) {
     renderPicker(out, W);
-  } else if (splash) {
-    renderSplash(out, W);
   } else {
+    // An up in progress shows its steps above the logs, on the same screen.
+    if (splash) renderSteps(out, W);
     // Every row between the header and the footer holds log lines.
     const rows = Math.max(1, H - out.length - 1);
     const end = logs.length - logView.back;
@@ -477,10 +500,7 @@ function render(): void {
     ? c(46, c(30, " pick a GPU plan: ↑/↓ Enter · Esc cancel "))
     : confirming
     ? c(41, " Delete the GPU box + disk and the Luxor sandbox? y/N ")
-    : ` ${bold("u")} up  ${bold("s")} stop  ${bold("d")} down  ${bold("L")} login  ${bold("f")} tunnel  ${bold("p")} gpu: ${c(36, plan)}  ${bold("q")} quit` +
-      (flash ? "   " + c(33, flash)
-        : logView.back ? "   " + c(33, `${logView.back} lines back · G follow`)
-        : dim("   ·  ↑/↓ PgUp/PgDn scroll"));
+    : shortcutBar(W);
   // The footer sits on the last row; anything between is blank.
   while (out.length < H - 1) out.push("");
   out.length = Math.max(0, H - 1);
@@ -507,9 +527,10 @@ setInterval(() => { void sampleLatency(); tailForwardLog(); render(); }, 1_000);
 stream("gpu", "nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw,power.limit --format=csv,noheader,nounits -l 2", onGpu);
 stream("agent", "tail -n 20 -F ~/.smartloop/server.log 2>/dev/null", (l) => log(`[agent] ${l}`));
 process.stdout.on("resize", render);
-// `nearbox up` in a terminal lands here with --run up: start it with the splash.
+if (!existsSync(join(STATE, "luxor-session.json"))) log("[nearbox] no sandbox yet: press u to bring it all up (sandbox → GPU box → Docent), p to pick the GPU first");
+// `nearbox up` in a terminal lands here with --run up: start it, steps above the logs.
 const runArg = process.argv.indexOf("--run");
 if (runArg > 0 && process.argv[runArg + 1]) runCommand(process.argv[runArg + 1]);
-// The splash spinner wants faster frames than the 1 s data tick.
+// The steps' spinner wants faster frames than the 1 s data tick.
 setInterval(() => { if (splash && !splash.result) render(); }, 120);
 render();

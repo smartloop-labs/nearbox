@@ -63,13 +63,14 @@ prompts for what's missing:
 Run `nearbox` with no arguments to open the dashboard: one screen of logs
 (box agent, tunnel and command output; ↑/↓ or j/k, PgUp/PgDn, g/G to scroll)
 under a header with sandbox, box and tunnel state and, at its right, small
-live graphs of GPU util, VRAM, temperature and power. Keys run the commands;
+live graphs of GPU util, VRAM, temperature and power, and the version. A bar
+at the bottom lists the shortcuts (`[u] up  [s] stop …`). Keys run the commands;
 their output goes to the logs, and while one runs its newest line shows in
 the header:
 
 | Key | Does |
 |---|---|
-| `u` | up, with a splash: stage checklist, live progress (`l` or Esc: to the logs) |
+| `u` | up: its steps (sign-ins › sandbox › GPU box › … › docent) show above the logs as they happen |
 | `s` | stop (pause; disk kept) |
 | `d` | down (asks y/N: deletes box + disk + sandbox) |
 | `L` | login (hands the terminal over for browser sign-ins) |
@@ -77,7 +78,7 @@ the header:
 | `p` | pick the GPU plan for the next up from a list (`gpushed plans`: GPU, price, availability); ↑/↓ or j/k, Enter, Esc |
 | `q` | quit (`Q` also stops a running command) |
 
-`nearbox up` typed in a terminal opens the same splash. Piped or scripted,
+`nearbox up` typed in a terminal opens the dashboard with up running. Piped or scripted,
 it prints plain output.
 
 ## One command: `nearbox up`

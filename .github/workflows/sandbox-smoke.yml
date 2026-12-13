@@ -1,0 +1,27 @@
+# Plan step 2: clean-room smoke test in a disposable Luxor Sandbox VM.
+# Prereq: add repo secret LUXOR_API_KEY (lx_...). Trigger manually from
+# the Actions tab, or uncomment the push trigger once it works.
+name: Sandbox smoke
+
+on:
+  workflow_dispatch:
+  # push:
+  #   branches: [main]
+
+jobs:
+  smoke:
+    runs-on: luxor-ubuntu-small-2c-4g
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Smoke test pushed repo in a fresh sandbox
+        env:
+          LUXOR_API_KEY: ${{ secrets.LUXOR_API_KEY }}
+          WARP_REPO_URL: https://github.com/${{ github.repository }}
+          WARP_BRANCH: ${{ github.ref_name }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm run smoke

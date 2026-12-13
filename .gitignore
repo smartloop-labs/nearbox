@@ -1,0 +1,5 @@
+node_modules/
+.luxor-session.json
+.env
+*.log
+.docent/

@@ -1,0 +1,38 @@
+{
+  "name": "warp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Run Docent's agent on a gpushed GPU box behind a Luxor sandbox, and use it from your machine as if it were local",
+  "scripts": {
+    "login": "bash bin/warp login",
+    "up": "bash bin/warp up",
+    "down": "bash bin/warp down",
+    "deploy": "tsx src/deploy.ts",
+    "gpu": "tsx src/gpu.ts",
+    "pause": "tsx src/lifecycle.ts pause",
+    "resume": "tsx src/lifecycle.ts resume",
+    "status": "tsx src/lifecycle.ts status",
+    "diag": "tsx src/diag.ts",
+    "forward": "tsx src/forward.ts",
+    "teardown": "tsx src/teardown.ts",
+    "smoke": "tsx src/smoke.ts",
+    "agent": "bash scripts/agent.sh",
+    "test": "tsx --test src/lib/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "agent-setup": "tsx src/agent-setup.ts",
+    "top": "bash bin/warp top"
+  },
+  "dependencies": {
+    "@luxorai/sandbox": "^1.12.0",
+    "tsx": "^4.19.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.0"
+  },
+  "bin": {
+    "warp": "bin/warp"
+  },
+  "license": "BUSL-1.1"
+}

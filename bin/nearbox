@@ -2,8 +2,8 @@
 # nearbox — Docent on a Luxor-sandbox-driven gpushed GPU box, used as if local.
 #
 #   nearbox          dashboard (TUI): graphs + logs; keys run up/stop/down/login
-#   nearbox login    sign in once: Luxor (sandbox), gpushed + Smartloop (same
-#                    account; GPU box and the box's Docent agent)
+#   nearbox login    sign in once: Luxor (sandbox) and gpushed (GPU box);
+#                    Docent on the box needs no sign-in for local models
 #   nearbox up       sandbox -> gpushed box -> Docent + agent + models on the box
 #                    -> background tunnel -> plain `docent` now runs on the box
 #   nearbox down     remove EVERYTHING: GPU box + its disk, Luxor sandbox, tunnel,
@@ -127,8 +127,6 @@ case "$cmd" in
   login)
     [ -d node_modules ] || npm install --silent
     login_local
-    if healthy; then tsx src/agent-setup.ts
-    else echo "==> Smartloop (box agent): signed in during 'nearbox up' once the box is reachable"; fi
     ;;
   up)
     [ -d node_modules ] || npm install --silent
@@ -150,7 +148,7 @@ case "$cmd" in
 
 nearbox is up. Just run:  docent
 (already-open terminals may have the old docent cached: run 'hash -r' there first, or open a new one)
-(signed in on the box already; pick models with /models: they download on the box)
+(pick models with /models: they download on the box; no sign-in needed for local models)
 Bypass once with NEARBOX_LOCAL=1 docent. Pause with: nearbox stop   Remove everything: nearbox down
 EOF
     ;;

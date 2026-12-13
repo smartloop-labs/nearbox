@@ -146,11 +146,10 @@ const STAGES: { title: string; marks: RegExp }[] = [
   { title: "Connecting to the box", marks: /Testing SSH|Waiting for SSH/ },
   { title: "Installing Docent + agent", marks: /Copying scripts to the GPU box|Installing Docent/ },
   { title: "Tunnel to this machine", marks: /Starting the box and its Docent agent|Opening the sandbox -> box tunnel/ },
-  { title: "Smartloop sign-in on the box", marks: /^==> Smartloop/ },
   { title: "Models", marks: /^==> Model|^NOTE: couldn't enable/ },
   { title: "docent → GPU box", marks: /now runs against the GPU box|nearbox is up/ },
 ];
-type Splash = { stage: number; started: number[]; detail: string; url?: string; code?: string;
+type Splash = { stage: number; started: number[]; detail: string;
   result?: "ok" | "fail"; error?: string; endedAt?: number };
 let splash: Splash | undefined;
 const SPIN = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏";
@@ -161,12 +160,7 @@ function splashLine(raw: string): void {
   for (let i = splash.stage + 1; i < STAGES.length; i++) {
     if (STAGES[i].marks.test(l)) { for (let j = splash.stage + 1; j <= i; j++) splash.started[j] = Date.now(); splash.stage = i; break; }
   }
-  const url = l.match(/^Open (https?:\/\/\S+)/)?.[1];
-  if (url) splash.url = url;
-  const code = l.match(/confirm the code (\S+)/)?.[1];
-  if (code) splash.code = code;
-  if (/signed in as|Smartloop: box agent signed in/.test(l)) { splash.url = undefined; splash.code = undefined; }
-  if (!url && !code && (/^(…|✅|ssh attempt|Box |    )/.test(raw) || /^[…✅]/.test(l))) splash.detail = l.replace(/^[…\s]+/, "");
+  if ((/^(…|✅|ssh attempt|Box |    )/.test(raw) || /^[…✅]/.test(l))) splash.detail = l.replace(/^[…\s]+/, "");
   if (/Error|failed|never|Timed out/.test(l)) splash.error = l;
 }
 
@@ -304,10 +298,7 @@ function renderSplash(out: string[], W: number): void {
     if (i === sp.stage && !sp.result && sp.detail) out.push(`           ${dim(sp.detail.slice(0, W - 14))}`);
   });
   out.push("");
-  if (sp.code && sp.url) {
-    out.push(c(43, c(30, "  Sign in to Smartloop  ")) + "  open " + bold(sp.url));
-    out.push(`  and confirm the code  ${c(1, c(33, sp.code))}   (same account as gpushed)`);
-  } else if (sp.result === "ok") {
+  if (sp.result === "ok") {
     out.push(c(42, c(30, "  Ready  ")) + "  run " + bold("docent") + ": it runs on the GPU box " + dim("(in a terminal opened earlier, run hash -r first)"));
   } else if (sp.result === "fail") {
     out.push(c(41, "  up failed  ") + "  " + (sp.error ?? "see logs below").slice(0, W - 18));

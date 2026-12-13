@@ -46,8 +46,10 @@ nearbox down                    # delete the box and the sandbox
 
 ## Sign-ins: `nearbox login`
 
-nearbox needs two accounts: **Luxor** (the sandbox) and **Smartloop** (gpushed
-and Docent use the same Smartloop account). `nearbox login` (also run by
+nearbox needs two accounts: **Luxor** (the sandbox) and **gpushed** (the GPU
+box; it uses your Smartloop account). Docent's agent on the box needs no
+sign-in: it runs local models without one. Sign in from `docent`'s `/login`
+only if you want Smartloop's cloud features. `nearbox login` (also run by
 `nearbox up`) reuses what you've already set up on this machine and only
 prompts for what's missing:
 
@@ -55,7 +57,6 @@ prompts for what's missing:
 |---|---|---|
 | Luxor | `luxor auth token` works, or `LUXOR_API_KEY` is set | `luxor login` |
 | gpushed | `~/.gpushed/state/token` | installs gpushed if needed, `gpushed login`, copies the token to the sandbox |
-| Smartloop on the box's agent | the agent's `/auth/status` | prints a link + code (Docent's `/login` flow); confirm it in the browser once per box |
 
 ## The dashboard: `nearbox`
 
@@ -66,7 +67,7 @@ commands, and their output streams into the logs panel:
 
 | Key | Does |
 |---|---|
-| `u` | up, with a splash: stage checklist, live progress, sign-in code |
+| `u` | up, with a splash: stage checklist, live progress |
 | `s` | stop (pause; disk kept) |
 | `d` | down (asks y/N: deletes box + disk + sandbox) |
 | `l` | login (hands the terminal over for browser sign-ins) |
@@ -184,9 +185,9 @@ luxor sandbox pause    # on your laptop: sandbox compute billing stops
 - **Spot reclaims:** plain `l4` is Spot (40–45% cheaper, can be reclaimed with
   30 s notice; disk kept, `gpushed start` resumes). For an unattended overnight
   run use `GPUSHED_PLAN=l4-ondemand`.
-- **Docent sign-in:** the first `docent` run on the box needs `/login` (open the
-  link on your phone/laptop, confirm the code). Its session is then stored on
-  the box's disk and survives stop/start.
+- **Docent sign-in:** not needed; local models run without one. If you want
+  Smartloop's cloud features, `/login` in `docent` once; the session is stored
+  on the box's disk and survives stop/start.
 - **Secrets:** the deploy copies `~/.gpushed` (API token + box SSH key) into the
   sandbox so it can drive gpushed headlessly. Sandboxes are hardware-isolated
   and wiped on teardown, but treat that sandbox as credential-bearing: don't

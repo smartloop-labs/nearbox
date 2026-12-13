@@ -1,14 +1,12 @@
 /**
  * Runs on your machine once the tunnel is up (localhost:PORT -> box agent):
- *   1. Smartloop sign-in for the box's agent, by code (same flow as Docent's
- *      /login): open the link, confirm the code. Stored on the box's disk, so
- *      this is once per box. gpushed uses the same Smartloop account.
- *   2. Optional: download + enable NEARBOX_MODELS on the box (empty by default;
- *      normally you pick models from your local docent's /models).
+ * download + enable NEARBOX_MODELS on the box (empty by default; normally you
+ * pick models from your local docent's /models). No Smartloop sign-in: the
+ * box's agent runs local models without one. Sign in from docent's /login
+ * only if you want Smartloop's cloud features.
  *
- * Usage: npm run agent-setup   (nearbox up / nearbox login call it)
+ * Usage: npm run agent-setup   (nearbox up calls it)
  */
-import { spawn } from "node:child_process";
 
 const PORT = Number(process.env.NEARBOX_AGENT_PORT ?? 38540);
 const API = `http://127.0.0.1:${PORT}/v1`;
@@ -21,42 +19,6 @@ async function json(path: string, init?: RequestInit): Promise<any> {
   });
   if (!res.ok) throw new Error(`${init?.method ?? "GET"} ${path}: HTTP ${res.status} ${await res.text()}`);
   return res.json();
-}
-
-function openBrowser(url: string): void {
-  const cmd = process.platform === "darwin" ? "open" : process.platform === "win32" ? "start" : "xdg-open";
-  try {
-    spawn(cmd, [url], { stdio: "ignore", detached: true }).on("error", () => {}).unref();
-  } catch { /* the URL is printed anyway */ }
-}
-
-async function signIn(): Promise<void> {
-  const status = await json("/auth/status");
-  if (status.authenticated && status.user?.email) {
-    console.log(`==> Smartloop: box agent signed in as ${status.user.email}`);
-    return;
-  }
-  console.log("==> Smartloop: signing the box's agent in (once per box)");
-  const started = await json("/auth/device", { method: "POST", body: JSON.stringify({ client_id: "docent-code" }) });
-  const code: string = started.user_code;
-  const url: string = started.verification_uri_complete ?? started.verification_uri;
-  console.log(`\n    Open ${url}\n    and confirm the code ${code}  (the same account you use for gpushed)\n`);
-  openBrowser(url);
-  const deadline = Date.now() + ((started.expires_in ?? 600) + 10) * 1000;
-  while (Date.now() < deadline) {
-    await new Promise((r) => setTimeout(r, 2_000));
-    let st: any;
-    try { st = await json("/auth/device"); } catch { continue; }
-    if (st.user_code && st.user_code !== code) throw new Error("Sign-in was replaced by another one; run 'nearbox login' again.");
-    if (st.status === "pending") continue;
-    if (st.status === "approved") {
-      const who = (await json("/auth/status")).user?.email ?? "your account";
-      console.log(`    signed in as ${who}`);
-      return;
-    }
-    throw new Error(`Sign-in ${st.status ?? "ended"}${st.message ? `: ${st.message}` : ""}; run 'nearbox login' again.`);
-  }
-  throw new Error("Timed out waiting for the code to be approved; run 'nearbox login' again.");
 }
 
 /** Download `model` through the agent (`POST /v1/init`, an SSE stream), as
@@ -128,5 +90,4 @@ try {
   console.error(`No agent on localhost:${PORT}. Run 'nearbox forward --detach' (or 'nearbox up') first.`);
   process.exit(1);
 }
-await signIn();
 await enableModels();

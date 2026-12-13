@@ -60,8 +60,9 @@ prompts for what's missing:
 
 ## The dashboard: `nearbox`
 
-Run `nearbox` with no arguments to open the dashboard. It shows box,
-tunnel and GPU state, sparklines (tunnel traffic in/out, agent latency, GPU
+Run `nearbox` with no arguments to open the dashboard. It shows box and
+tunnel state, htop-style meters for the GPU (util, VRAM, temperature,
+power), and btop-style graphs (tunnel traffic in/out, agent latency, GPU
 util, VRAM, temperature, power); the logs (box agent, tunnel, commands)
 are one key away. Keys run the
 commands; their output goes to the logs, and while one runs its newest

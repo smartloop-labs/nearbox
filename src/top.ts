@@ -2,7 +2,8 @@
  * nearbox top — live dashboard for the GPU-backed Docent agent.
  *
  *   header   sandbox / box / tunnel state
- *   graphs   tunnel traffic in/out, agent latency, GPU util, VRAM, temp, power
+ *   meters   htop-style bars: GPU util, VRAM, temp, power (of its limit)
+ *   graphs   btop-style braille tiles: traffic in/out, latency, GPU util, VRAM, temp, power
  *   logs     (l) the box agent's log (tail -F), the local tunnel log and
  *            nearbox command output, full screen
  *
@@ -25,7 +26,7 @@ import { join } from "node:path";
 const PORT = Number(process.env.NEARBOX_AGENT_PORT ?? 38540);
 const GPUSHED = process.env.NEARBOX_GPUSHED || "gpushed";
 const STATE = join(homedir(), ".config", "nearbox");
-const HISTORY = 240;
+const HISTORY = 600; // two samples per braille column, wide terminals included
 const LOG_KEEP = 2000;
 
 // ---------------------------------------------------------------- state
@@ -50,8 +51,8 @@ function sandboxLabel(): string {
   try { return JSON.parse(readFileSync(join(STATE, "luxor-session.json"), "utf8")).name ?? "-"; } catch { return "none"; }
 }
 let memTotal = 0;
+let powerLimit = 0; // W, from nvidia-smi: the power meter's full scale
 let tunnel = "checking…";
-let gpuLine = "waiting for the box…";
 let lastIo: { r: number; w: number; t: number } | undefined;
 
 // ---------------------------------------------------------------- sources
@@ -124,11 +125,11 @@ function stream(label: string, cmd: string, onLine: (l: string) => void): void {
 }
 
 function onGpu(line: string): void {
-  const [util, used, total, temp, power] = line.split(",").map((x) => parseFloat(x));
+  const [util, used, total, temp, power, limit] = line.split(",").map((x) => parseFloat(x));
   if ([util, used, total].some(Number.isNaN)) return;
   memTotal = total;
+  if (limit > 0) powerLimit = limit;
   push("gpu", util); push("mem", used / 1024); push("temp", temp || 0); push("power", power || 0);
-  gpuLine = `${util}% util · ${(used / 1024).toFixed(1)}/${(total / 1024).toFixed(0)} GB · ${temp}°C · ${power?.toFixed(0)} W`;
 }
 
 /** New lines appended to the local tunnel log. */
@@ -336,27 +337,70 @@ function onPickerKey(k: string): void {
 }
 
 // ---------------------------------------------------------------- render
-const BLOCKS = "▁▂▃▄▅▆▇█";
 const c = (code: number, s: string) => `\x1b[${code}m${s}\x1b[0m`;
 const dim = (s: string) => c(2, s), bold = (s: string) => c(1, s);
 
-/** A sparkline `height` rows tall: rows[0] is the top row. */
-function spark(s: Series, width: number, height: number, max?: number): string[] {
-  const data = s.slice(-width);
-  const top = max ?? Math.max(1e-9, ...data);
+type RGB = [number, number, number];
+const fg = ([r, g, b]: RGB, x: string) => `\x1b[38;2;${r};${g};${b}m${x}\x1b[0m`;
+/** A color `f` (0..1) of the way through a gradient of stops. */
+function grad(stops: RGB[], f: number): RGB {
+  const x = Math.min(1, Math.max(0, f)) * (stops.length - 1);
+  const i = Math.min(stops.length - 2, Math.floor(x)), t = x - i;
+  return stops[i].map((v, k) => Math.round(v + (stops[i + 1][k] - v) * t)) as RGB;
+}
+const HOT: RGB[] = [[80, 200, 80], [230, 200, 50], [230, 70, 60]]; // btop's cpu: green → yellow → red
+const COOL_IN: RGB[] = [[40, 110, 170], [70, 200, 230], [190, 240, 255]];
+const COOL_OUT: RGB[] = [[120, 60, 170], [200, 90, 220], [250, 180, 250]];
+
+/** Braille dots by [column][row from the top]: two samples per character, four levels per row. */
+const DOTS = [[0x01, 0x02, 0x04, 0x40], [0x08, 0x10, 0x20, 0x80]];
+
+/**
+ * A btop-style area graph, `width` characters × `height` rows of braille:
+ * filled under the line, newest on the right, each row tinted by its height.
+ */
+function braille(s: Series, width: number, height: number, stops: RGB[], max?: number, floor = 1e-9): string[] {
+  const n = width * 2;
+  const data = s.slice(-n);
+  const pad = n - data.length;
+  const top = max ?? Math.max(floor, ...data); // auto-scale, but never below floor
+  const levels = height * 4;
+  const dotsOf = (i: number) => {
+    const v = i < pad ? 0 : data[i - pad];
+    return v <= 0 ? 0 : Math.max(1, Math.round((Math.min(v, top) / top) * levels));
+  };
   const rows: string[] = [];
   for (let r = 0; r < height; r++) {
-    const floor = (height - 1 - r) * 8; // eighths below this row
-    rows.push(data.map((v) => {
-      if (v <= 0) return " ";
-      const eighths = Math.max(1, Math.round((Math.min(v, top) / top) * height * 8)) - floor;
-      return eighths <= 0 ? " " : eighths >= 8 ? "█" : BLOCKS[eighths - 1];
-    }).join("").padStart(width));
+    const base = (height - 1 - r) * 4; // dot levels below this row
+    const color = grad(stops, (height - 1 - r + 0.5) / height);
+    let line = "";
+    for (let x = 0; x < width; x++) {
+      let bits = 0;
+      for (let col = 0; col < 2; col++) {
+        const d = dotsOf(x * 2 + col) - base; // dots this sample fills in this row
+        for (let k = 0; k < 4 && k < d; k++) bits |= DOTS[col][3 - k];
+      }
+      line += bits ? String.fromCharCode(0x2800 + bits) : " ";
+    }
+    rows.push(fg(color, line));
   }
   return rows;
 }
 
-type Tile = { title: string; key: string; color: number; fmt: (v: number) => string; max?: number; idle?: string };
+/** An htop meter: `label [|||||||     value]`, bars tinted green → red along the way. */
+function meter(label: string, f: number, value: string, w: number, stops = HOT): string {
+  const inner = Math.max(4, w - label.length - 2);
+  const filled = Math.round(Math.min(1, Math.max(0, f)) * inner);
+  const text = value.slice(0, inner);
+  let bar = "";
+  for (let i = 0; i < inner; i++) {
+    if (i >= inner - text.length) bar += bold(text[i - (inner - text.length)]);
+    else bar += i < filled ? fg(grad(stops, i / inner), "|") : " ";
+  }
+  return c(36, bold(label)) + dim("[") + bar + dim("]");
+}
+
+type Tile = { title: string; key: string; color: number; fmt: (v: number) => string; max?: number; floor?: number; idle?: string; stops?: RGB[] };
 
 /** Visible width of a string with ANSI colors. */
 const vis = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "").length;
@@ -378,7 +422,7 @@ function tile(t: Tile, w: number, h: number): string[] {
         const left = Math.floor((inner - msg.length) / 2);
         return " ".repeat(left) + dim(msg) + " ".repeat(inner - left - msg.length);
       })
-    : spark(data, inner, rows, t.max).map((l) => c(t.color, l));
+    : braille(data, inner, rows, t.stops ?? HOT, t.max, t.floor);
   return [top, ...body.map((l) => b("│") + " " + l + " " + b("│")), bottom];
 }
 
@@ -387,8 +431,8 @@ function renderTiles(out: string[], W: number, avail: number): void {
   const noTraffic = !forwardPid() || !existsSync(`/proc/${forwardPid()}/io`);
   const noGpu = !series.gpu.length ? "waiting for the box" : undefined;
   const net: Tile[] = [
-    { title: "traffic in", key: "rx", color: 36, fmt: fmtKB, idle: noTraffic ? "no tunnel" : undefined },
-    { title: "traffic out", key: "tx", color: 35, fmt: fmtKB, idle: noTraffic ? "no tunnel" : undefined },
+    { title: "traffic in", key: "rx", color: 36, fmt: fmtKB, stops: COOL_IN, floor: 1, idle: noTraffic ? "no tunnel" : undefined },
+    { title: "traffic out", key: "tx", color: 35, fmt: fmtKB, stops: COOL_OUT, floor: 1, idle: noTraffic ? "no tunnel" : undefined },
     { title: "latency", key: "lat", color: 33, fmt: (v) => `${v.toFixed(0)} ms`, idle: last("lat") ? undefined : "tunnel down" },
   ];
   const gpu: Tile[] = [
@@ -397,6 +441,18 @@ function renderTiles(out: string[], W: number, avail: number): void {
     { title: "temp", key: "temp", color: 31, fmt: (v) => `${v.toFixed(0)} °C`, max: 100, idle: noGpu },
     { title: "power", key: "power", color: 91, fmt: (v) => `${v.toFixed(0)} W`, idle: noGpu },
   ];
+  // htop meters: the GPU right now, two per line.
+  const g = !series.gpu.length;
+  const mw = Math.floor((W - 3) / 2);
+  const meters = [
+    meter("GPU ", g ? 0 : last("gpu") / 100, g ? "" : `${last("gpu").toFixed(0)}%`, mw),
+    meter("MEM ", g || !memTotal ? 0 : last("mem") / (memTotal / 1024), g ? "" : `${last("mem").toFixed(1)}/${(memTotal / 1024).toFixed(0)}G`, mw),
+    meter("TMP ", g ? 0 : (last("temp") - 30) / 60, g ? "" : `${last("temp").toFixed(0)}°C`, mw), // 30 °C idle .. 90 °C hot
+    meter("PWR ", g || !powerLimit ? 0 : last("power") / powerLimit, g ? "" : `${last("power").toFixed(0)}/${powerLimit ? powerLimit.toFixed(0) : "?"}W`, mw),
+  ];
+  out.push(" " + meters[0] + " " + meters[1]);
+  out.push(" " + meters[2] + " " + meters[3]);
+  avail -= 2;
   const perRow = W >= 100 ? 4 : W >= 60 ? 2 : 1;
   const grid: Tile[][] = [];
   for (const group of [net, gpu]) for (let i = 0; i < group.length; i += perRow) grid.push(group.slice(i, i + perRow));
@@ -479,7 +535,6 @@ function render(): void {
   out.push(` sandbox ${sandboxLabel()}`);
   out.push(` box     ${c(stateColor, box.status.padEnd(10))} ${box.plan} ${dim(box.name)}  ${box.ip}`);
   out.push(` tunnel  ${tunnel.startsWith("up") ? c(32, tunnel) : c(31, tunnel)}`);
-  out.push(` gpu     ${gpuLine}`);
   out.push(dim("─".repeat(W)));
   if (picker) {
     renderPicker(out, W);
@@ -527,7 +582,7 @@ sampleBox();
 loadPlans();
 setInterval(sampleBox, 15_000);
 setInterval(() => { sampleTraffic(); void sampleLatency(); tailForwardLog(); render(); }, 1_000);
-stream("gpu", "nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw --format=csv,noheader,nounits -l 2", onGpu);
+stream("gpu", "nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw,power.limit --format=csv,noheader,nounits -l 2", onGpu);
 stream("agent", "tail -n 20 -F ~/.smartloop/server.log 2>/dev/null", (l) => log(`[agent] ${l}`));
 process.stdout.on("resize", render);
 // `nearbox up` in a terminal lands here with --run up: start it with the splash.

@@ -4,7 +4,7 @@ import { resolveLuxorApiKey } from "./lib/auth.js";
 import { SESSION_FILE } from "./lib/session-file.js";
 
 
-function loadSaved(): { sessionId: string; port?: number } {
+function loadSaved(): { sessionId: string; name?: string; port?: number } {
   if (!existsSync(SESSION_FILE)) {
     console.error(`No ${SESSION_FILE} found. Run 'npm run deploy' first.`);
     process.exit(1);
@@ -14,7 +14,7 @@ function loadSaved(): { sessionId: string; port?: number } {
 
 async function main(): Promise<void> {
   const action = process.argv[2];
-  const { sessionId, port } = loadSaved();
+  const { sessionId, name, port } = loadSaved();
   resolveLuxorApiKey(); // env LUXOR_API_KEY, else `luxor auth token`
   const sandbox = new LuxorSandbox();
   const session = await sandbox.get(sessionId);
@@ -37,7 +37,7 @@ async function main(): Promise<void> {
       break;
     case "status":
       await session.refresh();
-      console.log(`${session.state}  ${session.id}`);
+      console.log(`${session.state}  ${name ?? "-"}  ${session.id}`);
       break;
     default:
       console.error("Usage: tsx src/lifecycle.ts <pause|resume|status>");

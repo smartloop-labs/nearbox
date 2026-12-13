@@ -107,6 +107,11 @@ box if needed.
   the tunnel, removes the `docent` shim, and stops any in-flight
   `nearbox up`. Asks first; `nearbox down -y` skips the prompt.
 
+Each sandbox gets a random name (like `swift-otter-3f2a`; set
+`NEARBOX_SANDBOX_NAME` to choose one), shown in `nearbox status` and the
+dashboard, so one Luxor account can run many sandboxes side by side.
+`nearbox down` terminates only the sandboxes this machine created.
+
 A model that needs sign-in can't be enabled headlessly. Run `/login`, then
 `/models`, in `docent` once; both persist on the box's disk.
 

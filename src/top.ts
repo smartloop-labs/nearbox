@@ -45,6 +45,10 @@ let logView: { back: number } | undefined;
 let cmdLine = "";
 
 let box = { name: "-", plan: "-", status: "checking…", ip: "-" };
+/** The Luxor sandbox's (random) name from the session file; re-read as up/down change it. */
+function sandboxLabel(): string {
+  try { return JSON.parse(readFileSync(join(STATE, "luxor-session.json"), "utf8")).name ?? "-"; } catch { return "none"; }
+}
 let memTotal = 0;
 let tunnel = "checking…";
 let gpuLine = "waiting for the box…";
@@ -352,6 +356,59 @@ function spark(s: Series, width: number, height: number, max?: number): string[]
   return rows;
 }
 
+type Tile = { title: string; key: string; color: number; fmt: (v: number) => string; max?: number; idle?: string };
+
+/** Visible width of a string with ANSI colors. */
+const vis = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "").length;
+
+/** One bordered tile, `w` wide and `h` tall: title and value on the top edge, peak on the bottom. */
+function tile(t: Tile, w: number, h: number): string[] {
+  const data = series[t.key];
+  const inner = Math.max(1, w - 4);
+  const b = (x: string) => dim(x);
+  const val = t.idle ?? t.fmt(data.at(-1) ?? 0);
+  const head = ` ${c(t.color, bold(t.title))} `, tail = ` ${c(t.color, bold(val))} `;
+  const top = b("╭─") + head + b("─".repeat(Math.max(0, w - 4 - vis(head) - vis(tail)))) + tail + b("─╮");
+  const peak = t.idle ? "" : ` peak ${t.fmt(Math.max(0, ...data.slice(-inner)))} `;
+  const bottom = b("╰" + "─".repeat(Math.max(0, w - 3 - peak.length))) + dim(peak) + b("─╯");
+  const rows = Math.max(1, h - 2);
+  const body = t.idle
+    ? Array.from({ length: rows }, (_, r) => {
+        const msg = r === Math.floor((rows - 1) / 2) ? t.idle!.slice(0, inner) : "";
+        const left = Math.floor((inner - msg.length) / 2);
+        return " ".repeat(left) + dim(msg) + " ".repeat(inner - left - msg.length);
+      })
+    : spark(data, inner, rows, t.max).map((l) => c(t.color, l));
+  return [top, ...body.map((l) => b("│") + " " + l + " " + b("│")), bottom];
+}
+
+/** The metrics as tiles: network in one row, the GPU in the next (fewer per row when narrow). */
+function renderTiles(out: string[], W: number, avail: number): void {
+  const noTraffic = !forwardPid() || !existsSync(`/proc/${forwardPid()}/io`);
+  const noGpu = !series.gpu.length ? "waiting for the box" : undefined;
+  const net: Tile[] = [
+    { title: "traffic in", key: "rx", color: 36, fmt: fmtKB, idle: noTraffic ? "no tunnel" : undefined },
+    { title: "traffic out", key: "tx", color: 35, fmt: fmtKB, idle: noTraffic ? "no tunnel" : undefined },
+    { title: "latency", key: "lat", color: 33, fmt: (v) => `${v.toFixed(0)} ms`, idle: last("lat") ? undefined : "tunnel down" },
+  ];
+  const gpu: Tile[] = [
+    { title: "gpu util", key: "gpu", color: 32, fmt: (v) => `${v.toFixed(0)} %`, max: 100, idle: noGpu },
+    { title: "vram", key: "mem", color: 34, fmt: (v) => `${v.toFixed(1)} GB`, max: memTotal ? memTotal / 1024 : undefined, idle: noGpu },
+    { title: "temp", key: "temp", color: 31, fmt: (v) => `${v.toFixed(0)} °C`, max: 100, idle: noGpu },
+    { title: "power", key: "power", color: 91, fmt: (v) => `${v.toFixed(0)} W`, idle: noGpu },
+  ];
+  const perRow = W >= 100 ? 4 : W >= 60 ? 2 : 1;
+  const grid: Tile[][] = [];
+  for (const group of [net, gpu]) for (let i = 0; i < group.length; i += perRow) grid.push(group.slice(i, i + perRow));
+  const th = Math.max(3, Math.floor(avail / grid.length));
+  for (const row of grid) {
+    // Tiles in a row share the width; the last ones take the remainder.
+    const widths = row.map((_, i) => Math.floor((W * (i + 1)) / row.length) - Math.floor((W * i) / row.length));
+    const cells = row.map((t, i) => tile(t, widths[i], th));
+    for (let r = 0; r < th; r++) out.push(cells.map((cell) => cell[r]).join(""));
+  }
+}
+
 /** Log lines tinted by their source tag. */
 const LOG_COLORS: Record<string, number> = { agent: 32, tunnel: 36, gpu: 34, top: 90, nearbox: 35 };
 function tintLog(l: string): string {
@@ -415,14 +472,14 @@ function renderPicker(out: string[], W: number): void {
 
 function render(): void {
   const W = process.stdout.columns || 100, H = process.stdout.rows || 30;
-  const gw = Math.max(10, W - 34);
   const stateColor = box.status === "running" ? 32 : box.status === "no box" ? 31 : 33;
   const out: string[] = [];
   out.push(bold(" nearbox ") + dim(new Date().toLocaleTimeString()) +
     (running ? "  " + c(33, `● running: ${running.name}`) + (cmdLine ? dim(`  ${cmdLine}`.slice(0, Math.max(0, W - 34 - running.name.length))) : "") : ""));
-  out.push(` box    ${c(stateColor, box.status.padEnd(10))} ${box.plan} ${dim(box.name)}  ${box.ip}`);
-  out.push(` tunnel ${tunnel.startsWith("up") ? c(32, tunnel) : c(31, tunnel)}`);
-  out.push(` gpu    ${gpuLine}`);
+  out.push(` sandbox ${sandboxLabel()}`);
+  out.push(` box     ${c(stateColor, box.status.padEnd(10))} ${box.plan} ${dim(box.name)}  ${box.ip}`);
+  out.push(` tunnel  ${tunnel.startsWith("up") ? c(32, tunnel) : c(31, tunnel)}`);
+  out.push(` gpu     ${gpuLine}`);
   out.push(dim("─".repeat(W)));
   if (picker) {
     renderPicker(out, W);
@@ -435,24 +492,7 @@ function render(): void {
   } else if (splash) {
     renderSplash(out, W);
   } else {
-  // Graphs share the height left after the header and the footer.
-  const graphs: [string, string, string, number, number?][] = [];
-  const noTraffic = !forwardPid() || !existsSync(`/proc/${forwardPid()}/io`);
-  graphs.push(["traffic in", "rx", noTraffic ? "n/a" : fmtKB(last("rx")), 36]);
-  graphs.push(["traffic out", "tx", noTraffic ? "n/a" : fmtKB(last("tx")), 35]);
-  graphs.push(["latency", "lat", last("lat") ? `${last("lat").toFixed(0)} ms` : "-", 33]);
-  graphs.push(["gpu util", "gpu", `${last("gpu").toFixed(0)} %`, 32, 100]);
-  graphs.push(["vram", "mem", `${last("mem").toFixed(1)} GB`, 34, memTotal ? memTotal / 1024 : undefined]);
-  graphs.push(["temp", "temp", `${last("temp").toFixed(0)} °C`, 31, 100]);
-  graphs.push(["power", "power", `${last("power").toFixed(0)} W`, 91]);
-  const avail = H - out.length - 1; // minus the footer
-  const gh = Math.max(1, Math.floor(avail / graphs.length));
-  for (const [label, k, val, color, max] of graphs) {
-    spark(series[k], gw, gh, max).forEach((line, r) => {
-      const first = r === 0;
-      out.push(` ${(first ? c(color, bold(label.padEnd(12))) : " ".repeat(12))} ${c(color, line)} ${first ? c(color, val.padStart(16)) : ""}`);
-    });
-  }
+  renderTiles(out, W, H - out.length - 1); // all rows but the footer
   }
   const footer = picker
     ? c(46, c(30, " pick a GPU plan: ↑/↓ Enter · Esc cancel "))

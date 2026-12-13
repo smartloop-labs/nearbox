@@ -10,7 +10,7 @@
 #                    docent shim, in-flight runs (asks first; -y to skip)
 #   nearbox stop     pause instead: box stopped (disk kept), sandbox paused,
 #                    docent local again; `nearbox up` resumes
-#   nearbox status   sandbox, box, tunnel and which docent `docent` runs
+#   nearbox status   sandbox (name), box, tunnel and which docent `docent` runs
 #   nearbox forward  (re)open the background tunnel only
 #   nearbox diag     detailed sandbox/box diagnostics
 #

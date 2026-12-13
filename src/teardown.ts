@@ -1,7 +1,7 @@
 import { readFileSync, existsSync, unlinkSync } from "node:fs";
 import { LuxorSandbox } from "@luxorai/sandbox";
 import { resolveLuxorApiKey } from "./lib/auth.js";
-import { SESSION_FILE } from "./lib/session-file.js";
+import { CREATED_FILE, SESSION_FILE, createdSandboxes } from "./lib/session-file.js";
 
 
 async function main(): Promise<void> {
@@ -9,8 +9,8 @@ async function main(): Promise<void> {
   const sandbox = new LuxorSandbox();
 
   if (existsSync(SESSION_FILE)) {
-    const { sessionId } = JSON.parse(readFileSync(SESSION_FILE, "utf8"));
-    console.log(`Terminating saved session ${sessionId}...`);
+    const { sessionId, name } = JSON.parse(readFileSync(SESSION_FILE, "utf8"));
+    console.log(`Terminating saved session ${name ? `${name} ` : ""}${sessionId}...`);
     try {
       const session = await sandbox.get(sessionId);
       await session.close();
@@ -20,22 +20,21 @@ async function main(): Promise<void> {
     unlinkSync(SESSION_FILE);
   }
 
-  // Also clean up any other nearbox sessions left over from earlier deploys
-  // (e.g. a paused one whose state expired, or a half-finished deploy).
-  const leftovers = [
-    ...(await sandbox.list({ tags: ["nearbox"] })),
-    ...(await sandbox.list({ tags: ["warp"] })), // made before the rename to nearbox
-  ];
-  for (const s of leftovers) {
-    console.log(`Terminating leftover session ${s.id}...`);
+  // Also clean up sandboxes this machine created earlier and lost track of
+  // (e.g. a half-finished deploy). Only ours: other sandboxes tagged nearbox
+  // may belong to other machines or setups (NEARBOX_STATE_DIR) of the account.
+  for (const id of createdSandboxes()) {
     try {
+      const s = await sandbox.get(id);
       await s.close();
+      console.log(`Terminated leftover session ${id}`);
     } catch {
-      console.log(`    already gone`);
+      // already gone
     }
   }
+  if (existsSync(CREATED_FILE)) unlinkSync(CREATED_FILE);
 
-  console.log("All nearbox sandboxes terminated. Note: self-terminated disks are not recoverable.");
+  console.log("This machine's nearbox sandboxes terminated. Note: self-terminated disks are not recoverable.");
 }
 
 main().catch((err) => {

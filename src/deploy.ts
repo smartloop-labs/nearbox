@@ -1,6 +1,6 @@
 /**
  * nearbox hackathon deploy:
- *   1. Create an always-on Luxor sandbox ("nearbox") — your entry point via `luxor sandbox ssh`.
+ *   1. Create an always-on Luxor sandbox (random name, e.g. "swift-otter-3f2a") — your entry point via `luxor sandbox ssh`.
  *   2. Upload provisioning scripts + your local gpushed auth state (~/.gpushed) to it.
  *   3. Provision the sandbox (tmux, git, jq, Node, gpushed client).
  *   4. From the sandbox: `gpushed up` a GPU box, copy scripts over, install Docent
@@ -22,9 +22,10 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { resolveLuxorApiKey } from "./lib/auth.js";
-import { SESSION_FILE, ensureStateDir } from "./lib/session-file.js";
+import { SESSION_FILE, ensureStateDir, recordSandbox, sandboxName } from "./lib/session-file.js";
 
-const SANDBOX_NAME = "nearbox";
+// Random per sandbox, so one account can run many side by side.
+const SANDBOX_NAME = sandboxName();
 const GPU_PLAN = process.env.GPUSHED_PLAN ?? "l4";
 const REPO = process.env.NEARBOX_REPO ?? "";
 const sandboxOnly = process.argv.includes("--sandbox-only");
@@ -43,6 +44,7 @@ const session = await sandbox.createAndWait({
 
 // Saved so `npm run pause|resume|status|teardown` can find this sandbox.
 ensureStateDir();
+recordSandbox(session.id);
 writeFileSync(
   SESSION_FILE,
   JSON.stringify({ sessionId: session.id, name: SANDBOX_NAME }, null, 2) + "\n",

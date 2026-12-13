@@ -18,5 +18,6 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run build
+      - run: npm run typecheck
+      - run: bash -n bin/warp bin/docent-shim scripts/*.sh
       - run: npm test

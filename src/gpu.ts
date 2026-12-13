@@ -175,6 +175,15 @@ async function ensureBox(): Promise<void> {
     }
   }
 }
+// An existing box keeps its GPU: `up`/`start` restart it as it is. Say so
+// when a different plan was asked for (e.g. nearbox up a100 over an l4 box).
+{
+  const st = await run("Checking the current box", `${path}; (gpushed status || true)`, true);
+  const current = st.match(/^\s*Plan:\s*(\S+)/im)?.[1];
+  if (current && boxState(st) && current !== PLAN) {
+    console.log(`NOTE: your box is a ${current}, so it starts as a ${current}, not ${PLAN}. To switch: nearbox down, then nearbox up ${PLAN}.`);
+  }
+}
 await ensureBox();
 
 /**

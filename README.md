@@ -38,7 +38,7 @@ You also need:
 ## Quick start
 
 ```sh
-nearbox up                      # or: GPUSHED_PLAN=a100 nearbox up
+nearbox up                      # or pick the GPU: nearbox up a100
 docent                       # runs on the GPU box
 nearbox                         # dashboard: GPU, traffic, logs; u/s/d keys
 nearbox down                    # delete the box and the sandbox

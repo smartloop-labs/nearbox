@@ -181,7 +181,11 @@ function splashLine(raw: string): void {
 }
 
 // ---------------------------------------------------------------- commands
-const NEARBOX = process.env.NEARBOX_BIN || join(import.meta.dirname, "..", "bin", "nearbox"); // override: tests
+// NEARBOX_HOME (Homebrew: opt/nearbox/libexec) survives `brew upgrade`; this
+// file's own folder (Cellar/nearbox/<version>) is deleted by it, which broke
+// the keys of a dashboard left open across an upgrade.
+const HOME_DIR = process.env.NEARBOX_HOME && existsSync(process.env.NEARBOX_HOME) ? process.env.NEARBOX_HOME : join(import.meta.dirname, "..");
+const NEARBOX = process.env.NEARBOX_BIN || join(HOME_DIR, "bin", "nearbox"); // override: tests
 /** A row of `gpushed plans`. Until that answers (or if it can't), the fallback list. */
 type Plan = { name: string; gpu: string; price: string; stopped: string; status: string };
 let plans: Plan[] = [
@@ -220,6 +224,7 @@ function runCommand(name: string, args: string[] = []): void {
   if (running) { flash = `'${running.name}' is still running`; return; }
   log(`[nearbox] ▶ nearbox ${[name, ...args].join(" ")}${name === "up" ? `  (plan ${plan})` : ""}`);
   const child = spawn("bash", [NEARBOX, name, ...args], {
+    cwd: HOME_DIR, // our own cwd may be an upgraded-away version folder
     stdio: ["ignore", "pipe", "pipe"],
     env: { ...process.env, GPUSHED_PLAN: plan },
   });
@@ -273,7 +278,7 @@ function onKey(k: string): void {
       if (running) { flash = `'${running.name}' is still running`; return; }
       process.stdout.write("\x1b[?25h\x1b[?1049l");
       process.stdin.setRawMode?.(false);
-      const r = spawnSync("bash", [NEARBOX, "login"], { stdio: "inherit", env: { ...process.env, GPUSHED_PLAN: plan } });
+      const r = spawnSync("bash", [NEARBOX, "login"], { cwd: HOME_DIR, stdio: "inherit", env: { ...process.env, GPUSHED_PLAN: plan } });
       process.stdin.setRawMode?.(true);
       process.stdout.write("\x1b[?1049h\x1b[?25l");
       log(`[nearbox] ${r.status === 0 ? "✔ login done" : `✘ login failed (exit ${r.status})`}`);

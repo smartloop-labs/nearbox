@@ -62,17 +62,20 @@ prompts for what's missing:
 
 Run `nearbox` with no arguments to open the dashboard. It shows box,
 tunnel and GPU state, sparklines (tunnel traffic in/out, agent latency, GPU
-util, VRAM, temperature, power) and the box agent's live log. Keys run the
-commands, and their output streams into the logs panel:
+util, VRAM, temperature, power); the logs (box agent, tunnel, commands)
+are one key away. Keys run the
+commands; their output goes to the logs, and while one runs its newest
+line shows in the header:
 
 | Key | Does |
 |---|---|
 | `u` | up, with a splash: stage checklist, live progress |
 | `s` | stop (pause; disk kept) |
 | `d` | down (asks y/N: deletes box + disk + sandbox) |
-| `l` | login (hands the terminal over for browser sign-ins) |
+| `L` | login (hands the terminal over for browser sign-ins) |
 | `f` | reopen the tunnel |
-| `p` | cycle GPU plan for the next up: l4 → a100 → t4 → l4-ondemand → a100-ondemand |
+| `p` | pick the GPU plan for the next up from a list (`gpushed plans`: GPU, price, availability); ↑/↓ or j/k, Enter, Esc |
+| `l` | logs, full screen (like k9s): ↑/↓ or j/k, PgUp/PgDn, g/G top/bottom, Esc back |
 | `q` | quit (`Q` also stops a running command) |
 
 `nearbox up` typed in a terminal opens the same splash. Piped or scripted,
@@ -143,7 +146,7 @@ box, and your local Docent CLI connects to it through the tunnel
 luxor sandbox ssh            # 1. into your sandbox
 gpushed ssh                  # 2. into the GPU box (auto-starts it if stopped)
 tmux attach -t docent        # 3. pick up where you left off
-docent                       # first time only: /login, then /models
+docent                       # first time only: /models
                              #   enable a coding model (it downloads on the box)
 # Ctrl-b d to detach — the task keeps running without your machine
 ```
@@ -168,8 +171,8 @@ SMARTLOOP_API_URL=http://localhost:38540 docent
 ```
 
 With `SMARTLOOP_API_URL` set, Docent only connects — it never installs or
-starts anything locally. First time only: `/login`, then `/models` and
-enable your coding model; both act on the box's agent and persist on its
+starts anything locally. First time only: `/models`, then
+enable your coding model; it acts on the box's agent and persist on its
 disk across stop/start. Files it edits live on the box (`~/nearbox`).
 
 ## Saving money between sessions

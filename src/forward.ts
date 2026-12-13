@@ -113,7 +113,7 @@ In another terminal, your local Docent now uses the GPU-backed agent:
 
   SMARTLOOP_API_URL=http://localhost:${PORT} docent
 
-First time only (persists on the box's disk): /login, then /models and
+First time only (persists on the box's disk): /models, then
 enable your coding model — it downloads onto the box, not your laptop.
 Ctrl-C here closes the forward; the agent keeps running on the box.
 `);

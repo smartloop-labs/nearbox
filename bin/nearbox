@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # nearbox — Docent on a Luxor-sandbox-driven gpushed GPU box, used as if local.
 #
-#   nearbox          dashboard (TUI): graphs + logs; keys run up/stop/down/login
+#   nearbox          dashboard (TUI): graphs; l logs; keys run up/stop/down/login
 #   nearbox login    sign in once: Luxor (sandbox) and gpushed (GPU box);
 #                    Docent on the box needs no sign-in for local models
 #   nearbox up       sandbox -> gpushed box -> Docent + agent + models on the box
@@ -58,7 +58,7 @@ login_local() {
   if luxor auth token >/dev/null 2>&1 || [ -n "${LUXOR_API_KEY:-}" ]; then
     echo "==> Luxor: signed in"
   else
-    [ -t 0 ] || { echo "Error: not signed in to Luxor; press l (or run: nearbox login) first" >&2; exit 1; }
+    [ -t 0 ] || { echo "Error: not signed in to Luxor; press L (or run: nearbox login) first" >&2; exit 1; }
     echo "==> Luxor: signing in"; luxor login
   fi
 
@@ -71,7 +71,7 @@ login_local() {
   if [ -s "$HOME/.gpushed/state/token" ]; then
     echo "==> gpushed: signed in"
   else
-    [ -t 0 ] || { echo "Error: not signed in to gpushed; press l (or run: nearbox login) first" >&2; exit 1; }
+    [ -t 0 ] || { echo "Error: not signed in to gpushed; press L (or run: nearbox login) first" >&2; exit 1; }
     echo "==> gpushed: signing in with your Smartloop account"; "$gp" login
     sync_gpushed_token
   fi

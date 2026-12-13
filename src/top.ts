@@ -3,7 +3,8 @@
  *
  *   header   sandbox / box / tunnel state
  *   graphs   tunnel traffic in/out, agent latency, GPU util, VRAM, temp, power
- *   logs     the box agent's log (tail -F) + the local tunnel log
+ *   logs     (l) the box agent's log (tail -F), the local tunnel log and
+ *            nearbox command output, full screen
  *
  * GPU stats and agent logs stream over your local `gpushed ssh` (same
  * account as the sandbox), so nothing extra runs on the sandbox. Traffic is
@@ -11,9 +12,10 @@
  * Plain ANSI, no dependencies.
  *
  * `nearbox` with no arguments opens this. Keys run the nearbox commands,
- * their output streaming into the logs panel:
- *   u up · s stop · d down (asks y/N) · l login · f reopen tunnel
- *   p cycle GPU plan for up · q quit
+ * their output going to the logs (l):
+ *   u up · s stop · d down (asks y/N) · L login · f reopen tunnel
+ *   p pick the GPU plan for up (↑/↓ or j/k, Enter, Esc)
+ *   l logs, full screen (like k9s: ↑/↓ j/k PgUp/PgDn g/G scroll, Esc back) · q quit
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { existsSync, readFileSync, statSync, openSync, readSync, closeSync } from "node:fs";
@@ -24,14 +26,23 @@ const PORT = Number(process.env.NEARBOX_AGENT_PORT ?? 38540);
 const GPUSHED = process.env.NEARBOX_GPUSHED || "gpushed";
 const STATE = join(homedir(), ".config", "nearbox");
 const HISTORY = 240;
-const LOG_KEEP = 200;
+const LOG_KEEP = 2000;
 
 // ---------------------------------------------------------------- state
 type Series = number[];
 const series: Record<string, Series> = { rx: [], tx: [], lat: [], gpu: [], mem: [], temp: [], power: [] };
 const push = (k: string, v: number) => { const s = series[k]; s.push(v); if (s.length > HISTORY) s.shift(); };
 const logs: string[] = [];
-const log = (line: string) => { logs.push(line); if (logs.length > LOG_KEEP) logs.shift(); };
+const log = (line: string) => {
+  logs.push(line);
+  if (logs.length > LOG_KEEP) logs.shift();
+  // Scrolled back in the log view: keep the same lines on screen.
+  else if (logView && logView.back > 0) logView.back++;
+};
+/** The full-screen log view (l): `back` lines up from the newest; 0 follows new lines. */
+let logView: { back: number } | undefined;
+/** The newest output line of the running command, shown in the header. */
+let cmdLine = "";
 
 let box = { name: "-", plan: "-", status: "checking…", ip: "-" };
 let memTotal = 0;
@@ -166,8 +177,36 @@ function splashLine(raw: string): void {
 
 // ---------------------------------------------------------------- commands
 const NEARBOX = process.env.NEARBOX_BIN || join(import.meta.dirname, "..", "bin", "nearbox"); // override: tests
-const PLANS = ["l4", "a100", "t4", "l4-ondemand", "a100-ondemand"];
-let plan = process.env.GPUSHED_PLAN && PLANS.includes(process.env.GPUSHED_PLAN) ? process.env.GPUSHED_PLAN : "l4";
+/** A row of `gpushed plans`. Until that answers (or if it can't), the fallback list. */
+type Plan = { name: string; gpu: string; price: string; stopped: string; status: string };
+let plans: Plan[] = [
+  { name: "l4", gpu: "L4 24 GB (Spot)", price: "", stopped: "", status: "" },
+  { name: "a100", gpu: "A100 40 GB (Spot)", price: "", stopped: "", status: "" },
+  { name: "t4", gpu: "Tesla T4 16 GB (Spot)", price: "", stopped: "", status: "" },
+  { name: "l4-ondemand", gpu: "L4 24 GB", price: "", stopped: "", status: "" },
+  { name: "a100-ondemand", gpu: "A100 40 GB", price: "", stopped: "", status: "" },
+];
+let plan = process.env.GPUSHED_PLAN || "l4";
+/** The plan picker (p): the highlighted row while it's open. */
+let picker: { idx: number } | undefined;
+/** gpushed lists plans it can't create yet ("coming soon"); those can't be picked. */
+const selectable = (p: Plan) => !/coming soon/i.test(p.status);
+
+function loadPlans(): void {
+  const p = spawn(GPUSHED, ["plans"], { stdio: ["ignore", "pipe", "ignore"] });
+  let out = "";
+  p.stdout.on("data", (d) => (out += d));
+  p.on("close", () => {
+    const rows: Plan[] = [];
+    for (const l of out.split("\n")) {
+      const m = l.match(/^\s+([a-z0-9][a-z0-9-]*)\s+(.+?)\s+(\$[\d.]+)\s+(\$[\d.]+)\s+(.*)$/);
+      // The box setup needs CUDA (nvidia-smi, Docent's GPU runtime): no TPUs.
+      if (m && !/TPU/i.test(m[2])) rows.push({ name: m[1], gpu: m[2].trim(), price: m[3], stopped: m[4], status: m[5].trim() });
+    }
+    if (rows.length) { plans = rows; render(); }
+  });
+  p.on("error", () => {});
+}
 let running: { name: string; child: ChildProcess } | undefined;
 let confirming = false;
 let flash = "";
@@ -180,6 +219,7 @@ function runCommand(name: string, args: string[] = []): void {
     env: { ...process.env, GPUSHED_PLAN: plan },
   });
   running = { name, child };
+  cmdLine = "";
   if (name === "up") splash = { stage: -1, started: [], detail: `plan ${plan}` };
   let buf = "";
   const onData = (d: Buffer) => {
@@ -188,7 +228,7 @@ function runCommand(name: string, args: string[] = []): void {
     while ((i = buf.indexOf("\n")) >= 0) {
       const l = buf.slice(0, i).replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "");
       buf = buf.slice(i + 1);
-      if (l.trim()) { log(`[${name}] ${l}`); if (name === "up") splashLine(l); }
+      if (l.trim()) { log(`[${name}] ${l}`); cmdLine = l.trim(); if (name === "up") splashLine(l); }
     }
   };
   child.stdout!.on("data", onData);
@@ -207,7 +247,9 @@ function runCommand(name: string, args: string[] = []): void {
 
 function onKey(k: string): void {
   flash = "";
-  if (splash?.result && !["q", "Q", "u", "\x03"].includes(k)) { splash = undefined; render(); return; }
+  if (splash?.result && !logView && !["q", "Q", "u", "l", "\x03"].includes(k)) { splash = undefined; render(); return; }
+  if (picker) { onPickerKey(k); render(); return; }
+  if (logView && !confirming) { if (onLogKey(k)) { render(); return; } }
   if (confirming) {
     confirming = false;
     if (k === "y" || k === "Y") runCommand("down", ["-y"]);
@@ -221,7 +263,7 @@ function onKey(k: string): void {
     case "Q": running?.child.kill(); process.exit(0);
     case "u": runCommand("up"); break;
     case "s": runCommand("stop"); break;
-    case "l": {
+    case "L": {
       // Sign-ins prompt and open a browser: hand the real terminal over.
       if (running) { flash = `'${running.name}' is still running`; return; }
       process.stdout.write("\x1b[?25h\x1b[?1049l");
@@ -233,19 +275,64 @@ function onKey(k: string): void {
       break;
     }
     case "f": runCommand("forward", ["--detach"]); break;
+    case "l": logView = { back: 0 }; break;
     case "d":
       if (running) { flash = `'${running.name}' is still running`; return; }
       confirming = true; break;
     case "p":
       if (running) { flash = "plan applies to the next up; wait for the current command"; return; }
-      plan = PLANS[(PLANS.indexOf(plan) + 1) % PLANS.length]; break;
+      picker = { idx: Math.max(0, plans.findIndex((p) => p.name === plan)) };
+      loadPlans(); // fresh prices and availability
+      break;
   }
   render();
 }
 
+/** Keys of the log view; false hands the key on to the dashboard (u, s, d, …). */
+function onLogKey(k: string): boolean {
+  const page = Math.max(1, (process.stdout.rows || 30) - 8);
+  const maxBack = Math.max(0, logs.length - page);
+  const v = logView!;
+  switch (k) {
+    case "\x1b[A": case "k": v.back = Math.min(maxBack, v.back + 1); return true;
+    case "\x1b[B": case "j": v.back = Math.max(0, v.back - 1); return true;
+    case "\x1b[5~": case "b": v.back = Math.min(maxBack, v.back + page); return true;
+    case "\x1b[6~": case " ": v.back = Math.max(0, v.back - page); return true;
+    case "g": v.back = maxBack; return true;
+    case "G": v.back = 0; return true;
+    case "\x1b": case "l": case "q": logView = undefined; return true;
+    default: return false;
+  }
+}
+
+function onPickerKey(k: string): void {
+  const move = (d: number) => {
+    // Skip rows that can't be picked; stay put if there are none that way.
+    for (let i = picker!.idx + d; i >= 0 && i < plans.length; i += d) {
+      if (selectable(plans[i])) { picker!.idx = i; return; }
+    }
+  };
+  switch (k) {
+    case "\x1b[A": case "k": move(-1); break;
+    case "\x1b[B": case "j": move(1); break;
+    case "\r": case "\n": case " ": {
+      const p = plans[picker!.idx];
+      if (p && selectable(p)) { plan = p.name; flash = `plan for the next up: ${plan}`; }
+      picker = undefined;
+      break;
+    }
+    case "\x1b": case "q": case "p": picker = undefined; break;
+    case "\x03": process.exit(0);
+    default:
+      // 1-9 jump to that row and pick it.
+      if (/^[1-9]$/.test(k) && plans[Number(k) - 1] && selectable(plans[Number(k) - 1])) {
+        plan = plans[Number(k) - 1].name; flash = `plan for the next up: ${plan}`; picker = undefined;
+      }
+  }
+}
+
 // ---------------------------------------------------------------- render
 const BLOCKS = "▁▂▃▄▅▆▇█";
-const LOG_LINES = 3; // the logs panel: newest lines only
 const c = (code: number, s: string) => `\x1b[${code}m${s}\x1b[0m`;
 const dim = (s: string) => c(2, s), bold = (s: string) => c(1, s);
 
@@ -301,9 +388,29 @@ function renderSplash(out: string[], W: number): void {
   if (sp.result === "ok") {
     out.push(c(42, c(30, "  Ready  ")) + "  run " + bold("docent") + ": it runs on the GPU box " + dim("(in a terminal opened earlier, run hash -r first)"));
   } else if (sp.result === "fail") {
-    out.push(c(41, "  up failed  ") + "  " + (sp.error ?? "see logs below").slice(0, W - 18));
-    out.push(dim("  any key: back to the dashboard · u: try again"));
+    out.push(c(41, "  up failed  ") + "  " + (sp.error ?? "press l for the logs").slice(0, W - 18));
+    out.push(dim("  l: logs · u: try again · any other key: back to the dashboard"));
   }
+}
+
+function renderPicker(out: string[], W: number): void {
+  out.push("");
+  out.push("  " + bold("GPU plan for the next up") + dim("   ↑/↓ or j/k move · Enter pick · 1-9 quick pick · Esc cancel"));
+  out.push("");
+  const nw = Math.max(4, ...plans.map((p) => p.name.length));
+  const gw = Math.max(3, ...plans.map((p) => p.gpu.length));
+  out.push(dim(`       ${"PLAN".padEnd(nw)}  ${"GPU".padEnd(gw)}  ${"PER HOUR".padStart(8)}  ${"STOPPED".padStart(7)}  STATUS`));
+  plans.forEach((p, i) => {
+    const cur = p.name === plan ? c(36, "●") : " ";
+    const num = i < 9 ? `${i + 1}` : " ";
+    const row = `${p.name.padEnd(nw)}  ${p.gpu.padEnd(gw)}  ${p.price.padStart(8)}  ${p.stopped.padStart(7)}  ${p.status}`;
+    const text = row.slice(0, Math.max(10, W - 8));
+    if (i === picker!.idx) out.push(` ${c(36, "▶")} ${cur}${dim(num)} ${c(7, ` ${text} `)}`);
+    else out.push(`   ${cur}${dim(num)}  ${selectable(p) ? text : dim(text)}`);
+  });
+  out.push("");
+  out.push(dim("  Spot is cheaper but can be stopped by Google at any time (disk kept); -ondemand isn't."));
+  if (!plans.some((p) => p.price)) out.push(dim("  (fetching prices from gpushed plans…)"));
 }
 
 function render(): void {
@@ -312,15 +419,23 @@ function render(): void {
   const stateColor = box.status === "running" ? 32 : box.status === "no box" ? 31 : 33;
   const out: string[] = [];
   out.push(bold(" nearbox ") + dim(new Date().toLocaleTimeString()) +
-    (running ? "  " + c(33, `● running: ${running.name}`) : ""));
+    (running ? "  " + c(33, `● running: ${running.name}`) + (cmdLine ? dim(`  ${cmdLine}`.slice(0, Math.max(0, W - 34 - running.name.length))) : "") : ""));
   out.push(` box    ${c(stateColor, box.status.padEnd(10))} ${box.plan} ${dim(box.name)}  ${box.ip}`);
   out.push(` tunnel ${tunnel.startsWith("up") ? c(32, tunnel) : c(31, tunnel)}`);
   out.push(` gpu    ${gpuLine}`);
   out.push(dim("─".repeat(W)));
-  if (splash) {
+  if (picker) {
+    renderPicker(out, W);
+  } else if (logView) {
+    // Every row between the header and the footer holds log lines.
+    const rows = Math.max(1, H - out.length - 1);
+    const end = logs.length - logView.back;
+    const shown = logs.slice(Math.max(0, end - rows), end);
+    for (const l of shown) out.push(" " + tintLog(l.slice(0, W - 2)));
+  } else if (splash) {
     renderSplash(out, W);
   } else {
-  // Graphs share the height left after the header, the log lines and the footer.
+  // Graphs share the height left after the header and the footer.
   const graphs: [string, string, string, number, number?][] = [];
   const noTraffic = !forwardPid() || !existsSync(`/proc/${forwardPid()}/io`);
   graphs.push(["traffic in", "rx", noTraffic ? "n/a" : fmtKB(last("rx")), 36]);
@@ -330,7 +445,7 @@ function render(): void {
   graphs.push(["vram", "mem", `${last("mem").toFixed(1)} GB`, 34, memTotal ? memTotal / 1024 : undefined]);
   graphs.push(["temp", "temp", `${last("temp").toFixed(0)} °C`, 31, 100]);
   graphs.push(["power", "power", `${last("power").toFixed(0)} W`, 91]);
-  const avail = H - out.length - 1 - LOG_LINES - 1; // minus log separator and footer
+  const avail = H - out.length - 1; // minus the footer
   const gh = Math.max(1, Math.floor(avail / graphs.length));
   for (const [label, k, val, color, max] of graphs) {
     spark(series[k], gw, gh, max).forEach((line, r) => {
@@ -339,16 +454,19 @@ function render(): void {
     });
   }
   }
-  const footer = confirming
+  const footer = picker
+    ? c(46, c(30, " pick a GPU plan: ↑/↓ Enter · Esc cancel "))
+    : logView && !confirming
+    ? c(46, c(30, ` logs ${logView.back ? `(${logView.back} lines back)` : "(following)"} `)) +
+      `  ${bold("↑/↓")} scroll  ${bold("PgUp/PgDn")} page  ${bold("g/G")} top/bottom  ${bold("Esc")} back` +
+      (flash ? "   " + c(33, flash) : "")
+    : confirming
     ? c(41, " Delete the GPU box + disk and the Luxor sandbox? y/N ")
-    : ` ${bold("u")} up  ${bold("s")} stop  ${bold("d")} down  ${bold("l")} login  ${bold("f")} tunnel  ${bold("p")} plan: ${c(36, plan)}  ${bold("q")} quit` +
+    : ` ${bold("u")} up  ${bold("s")} stop  ${bold("d")} down  ${bold("L")} login  ${bold("f")} tunnel  ${bold("p")} gpu: ${c(36, plan)}  ${bold("l")} logs  ${bold("q")} quit` +
       (flash ? "   " + c(33, flash) : dim("   ·  run docent in another terminal"));
-  const tail = logs.slice(-LOG_LINES);
-  // Logs sit just above the footer; anything between is blank.
-  while (out.length < H - 2 - LOG_LINES) out.push("");
-  out.length = Math.max(0, H - 2 - LOG_LINES);
-  out.push(dim("── logs " + "─".repeat(Math.max(0, W - 8))));
-  for (let i = 0; i < LOG_LINES; i++) out.push(tail[i] ? " " + tintLog(tail[i].slice(0, W - 2)) : "");
+  // The footer sits on the last row; anything between is blank.
+  while (out.length < H - 1) out.push("");
+  out.length = Math.max(0, H - 1);
   out.push(footer);
   process.stdout.write("\x1b[H" + out.slice(0, H).map((l) => l + "\x1b[K").join("\n"));
 }
@@ -366,6 +484,7 @@ if (process.stdin.isTTY) {
 
 log("[top] streaming GPU stats and agent log from the box over gpushed ssh");
 sampleBox();
+loadPlans();
 setInterval(sampleBox, 15_000);
 setInterval(() => { sampleTraffic(); void sampleLatency(); tailForwardLog(); render(); }, 1_000);
 stream("gpu", "nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw --format=csv,noheader,nounits -l 2", onGpu);

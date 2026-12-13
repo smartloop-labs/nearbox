@@ -42,7 +42,7 @@ cat <<'DONE'
 GPU box ready. From your side, one command:
   luxor sandbox ssh agent    # sandbox -> box -> tmux with Docent running
 Or on this box just run: agent
-First time inside Docent: /login once, then /models: enable the models
+First time inside Docent: /models, then enable the models
 listed in ~/nearbox-models.txt (downloaded on enable).
 Detach with Ctrl-b d — Docent keeps working with your laptop closed.
 DONE

@@ -10,7 +10,7 @@ on:
 
 jobs:
   smoke:
-    runs-on: luxor-ubuntu-small-2c-4g
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

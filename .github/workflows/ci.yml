@@ -1,7 +1,6 @@
-# Plan step 1: CI on Luxor Runners.
-# Prereq: connect this repo to Luxor Runners in the console
-# (https://luxor.ai/docs/runners/quickstart). Until then, swap the
-# runs-on label back to ubuntu-latest.
+# To run on Luxor Runners instead, connect this repo in the Luxor console
+# (https://luxor.ai/docs/runners/quickstart) and set runs-on to
+# luxor-ubuntu-small-2c-4g.
 name: CI
 
 on:
@@ -11,7 +10,7 @@ on:
 
 jobs:
   build-and-test:
-    runs-on: luxor-ubuntu-small-2c-4g
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

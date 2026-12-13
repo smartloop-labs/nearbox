@@ -1,22 +1,19 @@
 /**
- * nearbox top — live dashboard for the GPU-backed Docent agent.
+ * nearbox top — live dashboard for the GPU-backed Docent agent: one screen.
  *
- *   header   sandbox / box / tunnel state
- *   meters   htop-style bars: GPU util, VRAM, temp, power (of its limit)
- *   graphs   btop-style braille tiles: traffic in/out, latency, GPU util, VRAM, temp, power
- *   logs     (l) the box agent's log (tail -F), the local tunnel log and
- *            nearbox command output, full screen
+ *   header   sandbox / box / tunnel state; at its right, one-line braille
+ *            graphs of GPU util, VRAM, temp and power
+ *   logs     the rest of the screen: the box agent's log (tail -F), the local
+ *            tunnel log and nearbox command output (↑/↓ j/k PgUp/PgDn g/G scroll)
  *
  * GPU stats and agent logs stream over your local `gpushed ssh` (same
- * account as the sandbox), so nothing extra runs on the sandbox. Traffic is
- * the tunnel process's I/O counters (/proc, Linux); n/a elsewhere.
+ * account as the sandbox), so nothing extra runs on the sandbox.
  * Plain ANSI, no dependencies.
  *
  * `nearbox` with no arguments opens this. Keys run the nearbox commands,
- * their output going to the logs (l):
+ * their output going to the logs:
  *   u up · s stop · d down (asks y/N) · L login · f reopen tunnel
- *   p pick the GPU plan for up (↑/↓ or j/k, Enter, Esc)
- *   l logs, full screen (like k9s: ↑/↓ j/k PgUp/PgDn g/G scroll, Esc back) · q quit
+ *   p pick the GPU plan for up (↑/↓ or j/k, Enter, Esc) · q quit
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { existsSync, readFileSync, statSync, openSync, readSync, closeSync } from "node:fs";
@@ -26,22 +23,22 @@ import { join } from "node:path";
 const PORT = Number(process.env.NEARBOX_AGENT_PORT ?? 38540);
 const GPUSHED = process.env.NEARBOX_GPUSHED || "gpushed";
 const STATE = join(homedir(), ".config", "nearbox");
-const HISTORY = 600; // two samples per braille column, wide terminals included
+const HISTORY = 120; // two samples per braille column of the mini graphs
 const LOG_KEEP = 2000;
 
 // ---------------------------------------------------------------- state
 type Series = number[];
-const series: Record<string, Series> = { rx: [], tx: [], lat: [], gpu: [], mem: [], temp: [], power: [] };
+const series: Record<string, Series> = { gpu: [], mem: [], temp: [], power: [] };
 const push = (k: string, v: number) => { const s = series[k]; s.push(v); if (s.length > HISTORY) s.shift(); };
 const logs: string[] = [];
 const log = (line: string) => {
   logs.push(line);
   if (logs.length > LOG_KEEP) logs.shift();
   // Scrolled back in the log view: keep the same lines on screen.
-  else if (logView && logView.back > 0) logView.back++;
+  else if (logView.back > 0) logView.back++;
 };
-/** The full-screen log view (l): `back` lines up from the newest; 0 follows new lines. */
-let logView: { back: number } | undefined;
+/** The log scroll: `back` lines up from the newest; 0 follows new lines. */
+const logView = { back: 0 };
 /** The newest output line of the running command, shown in the header. */
 let cmdLine = "";
 
@@ -53,39 +50,16 @@ function sandboxLabel(): string {
 let memTotal = 0;
 let powerLimit = 0; // W, from nvidia-smi: the power meter's full scale
 let tunnel = "checking…";
-let lastIo: { r: number; w: number; t: number } | undefined;
 
 // ---------------------------------------------------------------- sources
-function forwardPid(): number | undefined {
-  try { return Number(readFileSync(join(STATE, "forward.pid"), "utf8").trim()) || undefined; } catch { return undefined; }
-}
-
-/** Bytes through the tunnel process: rchar/wchar from /proc (Linux). */
-function sampleTraffic(): void {
-  const pid = forwardPid();
-  if (!pid || !existsSync(`/proc/${pid}/io`)) { push("rx", 0); push("tx", 0); lastIo = undefined; return; }
-  const io = readFileSync(`/proc/${pid}/io`, "utf8");
-  const r = Number(io.match(/^rchar:\s*(\d+)/m)?.[1] ?? 0);
-  const w = Number(io.match(/^wchar:\s*(\d+)/m)?.[1] ?? 0);
-  const t = Date.now();
-  if (lastIo) {
-    const dt = (t - lastIo.t) / 1000 || 1;
-    push("rx", Math.max(0, (r - lastIo.r) / dt / 1024));
-    push("tx", Math.max(0, (w - lastIo.w) / dt / 1024));
-  }
-  lastIo = { r, w, t };
-}
-
 async function sampleLatency(): Promise<void> {
   const t0 = performance.now();
   try {
     const res = await fetch(`http://127.0.0.1:${PORT}/health`, { signal: AbortSignal.timeout(3000) });
     const ms = performance.now() - t0;
-    tunnel = res.ok ? `up  localhost:${PORT}` : `agent HTTP ${res.status}`;
-    push("lat", ms);
+    tunnel = res.ok ? `up  localhost:${PORT}  ${ms.toFixed(0)} ms` : `agent HTTP ${res.status}`;
   } catch {
     tunnel = "down (docent will reopen it on next start)";
-    push("lat", 0);
   }
 }
 
@@ -257,9 +231,9 @@ function runCommand(name: string, args: string[] = []): void {
 
 function onKey(k: string): void {
   flash = "";
-  if (splash?.result && !logView && !["q", "Q", "u", "l", "\x03"].includes(k)) { splash = undefined; render(); return; }
+  if (splash?.result && !["q", "Q", "u", "\x03"].includes(k)) { splash = undefined; render(); return; }
   if (picker) { onPickerKey(k); render(); return; }
-  if (logView && !confirming) { if (onLogKey(k)) { render(); return; } }
+  if (!confirming && !splash && onLogKey(k)) { render(); return; }
   if (confirming) {
     confirming = false;
     if (k === "y" || k === "Y") runCommand("down", ["-y"]);
@@ -285,7 +259,7 @@ function onKey(k: string): void {
       break;
     }
     case "f": runCommand("forward", ["--detach"]); break;
-    case "l": logView = { back: 0 }; break;
+    case "l": case "\x1b": splash = undefined; break; // from the up splash to the logs
     case "d":
       if (running) { flash = `'${running.name}' is still running`; return; }
       confirming = true; break;
@@ -298,11 +272,11 @@ function onKey(k: string): void {
   render();
 }
 
-/** Keys of the log view; false hands the key on to the dashboard (u, s, d, …). */
+/** Scroll keys of the logs; false hands the key on to the commands (u, s, d, …). */
 function onLogKey(k: string): boolean {
-  const page = Math.max(1, (process.stdout.rows || 30) - 8);
+  const page = Math.max(1, (process.stdout.rows || 30) - 7);
   const maxBack = Math.max(0, logs.length - page);
-  const v = logView!;
+  const v = logView;
   switch (k) {
     case "\x1b[A": case "k": v.back = Math.min(maxBack, v.back + 1); return true;
     case "\x1b[B": case "j": v.back = Math.max(0, v.back - 1); return true;
@@ -310,7 +284,6 @@ function onLogKey(k: string): boolean {
     case "\x1b[6~": case " ": v.back = Math.max(0, v.back - page); return true;
     case "g": v.back = maxBack; return true;
     case "G": v.back = 0; return true;
-    case "\x1b": case "l": case "q": logView = undefined; return true;
     default: return false;
   }
 }
@@ -354,8 +327,6 @@ function grad(stops: RGB[], f: number): RGB {
   return stops[i].map((v, k) => Math.round(v + (stops[i + 1][k] - v) * t)) as RGB;
 }
 const HOT: RGB[] = [[80, 200, 80], [230, 200, 50], [230, 70, 60]]; // btop's cpu: green → yellow → red
-const COOL_IN: RGB[] = [[40, 110, 170], [70, 200, 230], [190, 240, 255]];
-const COOL_OUT: RGB[] = [[120, 60, 170], [200, 90, 220], [250, 180, 250]];
 
 /** Braille dots by [column][row from the top]: two samples per character, four levels per row. */
 const DOTS = [[0x01, 0x02, 0x04, 0x40], [0x08, 0x10, 0x20, 0x80]];
@@ -364,7 +335,7 @@ const DOTS = [[0x01, 0x02, 0x04, 0x40], [0x08, 0x10, 0x20, 0x80]];
  * A btop-style area graph, `width` characters × `height` rows of braille:
  * filled under the line, newest on the right, each row tinted by its height.
  */
-function braille(s: Series, width: number, height: number, stops: RGB[], max?: number, floor = 1e-9): string[] {
+function braille(s: Series, width: number, height: number, stops: RGB[], max?: number, floor = 1e-9, byValue = false): string[] {
   const n = width * 2;
   const data = s.slice(-n);
   const pad = n - data.length;
@@ -385,89 +356,30 @@ function braille(s: Series, width: number, height: number, stops: RGB[], max?: n
         const d = dotsOf(x * 2 + col) - base; // dots this sample fills in this row
         for (let k = 0; k < 4 && k < d; k++) bits |= DOTS[col][3 - k];
       }
-      line += bits ? String.fromCharCode(0x2800 + bits) : " ";
+      const ch = bits ? String.fromCharCode(0x2800 + bits) : " ";
+      // byValue: each character tinted by its own height (one-row graphs).
+      line += byValue && bits ? fg(grad(stops, Math.max(dotsOf(x * 2), dotsOf(x * 2 + 1)) / levels), ch) : ch;
     }
-    rows.push(fg(color, line));
+    rows.push(byValue ? line : fg(color, line));
   }
   return rows;
 }
 
-/** An htop meter: `label [|||||||     value]`, bars tinted green → red along the way. */
-function meter(label: string, f: number, value: string, w: number, stops = HOT): string {
-  const inner = Math.max(4, w - label.length - 2);
-  const filled = Math.round(Math.min(1, Math.max(0, f)) * inner);
-  const text = value.slice(0, inner);
-  let bar = "";
-  for (let i = 0; i < inner; i++) {
-    if (i >= inner - text.length) bar += bold(text[i - (inner - text.length)]);
-    else bar += i < filled ? fg(grad(stops, i / inner), "|") : " ";
-  }
-  return c(36, bold(label)) + dim("[") + bar + dim("]");
-}
-
-type Tile = { title: string; key: string; color: number; fmt: (v: number) => string; max?: number; floor?: number; idle?: string; stops?: RGB[] };
-
 /** Visible width of a string with ANSI colors. */
 const vis = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "").length;
 
-/** One bordered tile, `w` wide and `h` tall: title and value on the top edge, peak on the bottom. */
-function tile(t: Tile, w: number, h: number): string[] {
-  const data = series[t.key];
-  const inner = Math.max(1, w - 4);
-  const b = (x: string) => dim(x);
-  const val = t.idle ?? t.fmt(data.at(-1) ?? 0);
-  const head = ` ${c(t.color, bold(t.title))} `, tail = ` ${c(t.color, bold(val))} `;
-  const top = b("╭─") + head + b("─".repeat(Math.max(0, w - 4 - vis(head) - vis(tail)))) + tail + b("─╮");
-  const peak = t.idle ? "" : ` peak ${t.fmt(Math.max(0, ...data.slice(-inner)))} `;
-  const bottom = b("╰" + "─".repeat(Math.max(0, w - 3 - peak.length))) + dim(peak) + b("─╯");
-  const rows = Math.max(1, h - 2);
-  const body = t.idle
-    ? Array.from({ length: rows }, (_, r) => {
-        const msg = r === Math.floor((rows - 1) / 2) ? t.idle!.slice(0, inner) : "";
-        const left = Math.floor((inner - msg.length) / 2);
-        return " ".repeat(left) + dim(msg) + " ".repeat(inner - left - msg.length);
-      })
-    : braille(data, inner, rows, t.stops ?? HOT, t.max, t.floor);
-  return [top, ...body.map((l) => b("│") + " " + l + " " + b("│")), bottom];
-}
-
-/** The metrics as tiles: network in one row, the GPU in the next (fewer per row when narrow). */
-function renderTiles(out: string[], W: number, avail: number): void {
-  const noTraffic = !forwardPid() || !existsSync(`/proc/${forwardPid()}/io`);
-  const noGpu = !series.gpu.length ? "waiting for the box" : undefined;
-  const net: Tile[] = [
-    { title: "traffic in", key: "rx", color: 36, fmt: fmtKB, stops: COOL_IN, floor: 1, idle: noTraffic ? "no tunnel" : undefined },
-    { title: "traffic out", key: "tx", color: 35, fmt: fmtKB, stops: COOL_OUT, floor: 1, idle: noTraffic ? "no tunnel" : undefined },
-    { title: "latency", key: "lat", color: 33, fmt: (v) => `${v.toFixed(0)} ms`, idle: last("lat") ? undefined : "tunnel down" },
+/** One-line GPU graphs for the header's right: util, VRAM, temp, power; `gw` characters of graph. */
+const miniWidth = (gw: number) => 4 + gw + 9;
+function miniGraphs(gw: number): string[] {
+  const none = !series.gpu.length;
+  const rows: [string, string, number | undefined, string][] = [
+    ["GPU", "gpu", 100, `${last("gpu").toFixed(0)}%`],
+    ["MEM", "mem", memTotal ? memTotal / 1024 : undefined, `${last("mem").toFixed(1)}G`],
+    ["TMP", "temp", 100, `${last("temp").toFixed(0)}°C`],
+    ["PWR", "power", powerLimit || undefined, `${last("power").toFixed(0)}W`],
   ];
-  const gpu: Tile[] = [
-    { title: "gpu util", key: "gpu", color: 32, fmt: (v) => `${v.toFixed(0)} %`, max: 100, idle: noGpu },
-    { title: "vram", key: "mem", color: 34, fmt: (v) => `${v.toFixed(1)} GB`, max: memTotal ? memTotal / 1024 : undefined, idle: noGpu },
-    { title: "temp", key: "temp", color: 31, fmt: (v) => `${v.toFixed(0)} °C`, max: 100, idle: noGpu },
-    { title: "power", key: "power", color: 91, fmt: (v) => `${v.toFixed(0)} W`, idle: noGpu },
-  ];
-  // htop meters: the GPU right now, two per line.
-  const g = !series.gpu.length;
-  const mw = Math.floor((W - 3) / 2);
-  const meters = [
-    meter("GPU ", g ? 0 : last("gpu") / 100, g ? "" : `${last("gpu").toFixed(0)}%`, mw),
-    meter("MEM ", g || !memTotal ? 0 : last("mem") / (memTotal / 1024), g ? "" : `${last("mem").toFixed(1)}/${(memTotal / 1024).toFixed(0)}G`, mw),
-    meter("TMP ", g ? 0 : (last("temp") - 30) / 60, g ? "" : `${last("temp").toFixed(0)}°C`, mw), // 30 °C idle .. 90 °C hot
-    meter("PWR ", g || !powerLimit ? 0 : last("power") / powerLimit, g ? "" : `${last("power").toFixed(0)}/${powerLimit ? powerLimit.toFixed(0) : "?"}W`, mw),
-  ];
-  out.push(" " + meters[0] + " " + meters[1]);
-  out.push(" " + meters[2] + " " + meters[3]);
-  avail -= 2;
-  const perRow = W >= 100 ? 4 : W >= 60 ? 2 : 1;
-  const grid: Tile[][] = [];
-  for (const group of [net, gpu]) for (let i = 0; i < group.length; i += perRow) grid.push(group.slice(i, i + perRow));
-  const th = Math.max(3, Math.floor(avail / grid.length));
-  for (const row of grid) {
-    // Tiles in a row share the width; the last ones take the remainder.
-    const widths = row.map((_, i) => Math.floor((W * (i + 1)) / row.length) - Math.floor((W * i) / row.length));
-    const cells = row.map((t, i) => tile(t, widths[i], th));
-    for (let r = 0; r < th; r++) out.push(cells.map((cell) => cell[r]).join(""));
-  }
+  return rows.map(([label, key, max, val]) =>
+    c(36, bold(label)) + " " + (none ? dim("·".repeat(gw)) : braille(series[key], gw, 1, HOT, max, 1e-9, true)[0]) + " " + (none ? dim("-".padStart(8)) : bold(val.padStart(8))));
 }
 
 /** Log lines tinted by their source tag. */
@@ -479,7 +391,6 @@ function tintLog(l: string): string {
 }
 
 const last = (k: string) => series[k].at(-1) ?? 0;
-const fmtKB = (v: number) => (v >= 1024 ? `${(v / 1024).toFixed(1)} MB/s` : `${v.toFixed(1)} KB/s`);
 
 function renderSplash(out: string[], W: number): void {
   const sp = splash!;
@@ -535,35 +446,41 @@ function render(): void {
   const W = process.stdout.columns || 100, H = process.stdout.rows || 30;
   const stateColor = box.status === "running" ? 32 : box.status === "no box" ? 31 : 33;
   const out: string[] = [];
+  // Mini GPU graphs at the header's right, as wide as the room beside it allows.
+  const gw = Math.min(24, W - 60 - miniWidth(0));
+  const minis = gw >= 6;
+  const room = W - 34 - (minis ? miniWidth(gw) + 1 : 0);
   out.push(bold(" nearbox ") + dim(new Date().toLocaleTimeString()) +
-    (running ? "  " + c(33, `● running: ${running.name}`) + (cmdLine ? dim(`  ${cmdLine}`.slice(0, Math.max(0, W - 34 - running.name.length))) : "") : ""));
+    (running ? "  " + c(33, `● running: ${running.name}`) + (cmdLine ? dim(`  ${cmdLine}`.slice(0, Math.max(0, room - running.name.length))) : "") : ""));
   out.push(` sandbox ${sandboxLabel()}`);
   out.push(` box     ${c(stateColor, box.status.padEnd(10))} ${box.plan} ${dim(box.name)}  ${box.ip}`);
   out.push(` tunnel  ${tunnel.startsWith("up") ? c(32, tunnel) : c(31, tunnel)}`);
+  if (minis) {
+    miniGraphs(gw).forEach((m, i) => {
+      const gap = W - vis(out[i]) - vis(m) - 1;
+      out[i] = gap > 0 ? out[i] + " ".repeat(gap) + m : out[i];
+    });
+  }
   out.push(dim("─".repeat(W)));
   if (picker) {
     renderPicker(out, W);
-  } else if (logView) {
+  } else if (splash) {
+    renderSplash(out, W);
+  } else {
     // Every row between the header and the footer holds log lines.
     const rows = Math.max(1, H - out.length - 1);
     const end = logs.length - logView.back;
     const shown = logs.slice(Math.max(0, end - rows), end);
     for (const l of shown) out.push(" " + tintLog(l.slice(0, W - 2)));
-  } else if (splash) {
-    renderSplash(out, W);
-  } else {
-  renderTiles(out, W, H - out.length - 1); // all rows but the footer
   }
   const footer = picker
     ? c(46, c(30, " pick a GPU plan: ↑/↓ Enter · Esc cancel "))
-    : logView && !confirming
-    ? c(46, c(30, ` logs ${logView.back ? `(${logView.back} lines back)` : "(following)"} `)) +
-      `  ${bold("↑/↓")} scroll  ${bold("PgUp/PgDn")} page  ${bold("g/G")} top/bottom  ${bold("Esc")} back` +
-      (flash ? "   " + c(33, flash) : "")
     : confirming
     ? c(41, " Delete the GPU box + disk and the Luxor sandbox? y/N ")
-    : ` ${bold("u")} up  ${bold("s")} stop  ${bold("d")} down  ${bold("L")} login  ${bold("f")} tunnel  ${bold("p")} gpu: ${c(36, plan)}  ${bold("l")} logs  ${bold("q")} quit` +
-      (flash ? "   " + c(33, flash) : dim("   ·  run docent in another terminal"));
+    : ` ${bold("u")} up  ${bold("s")} stop  ${bold("d")} down  ${bold("L")} login  ${bold("f")} tunnel  ${bold("p")} gpu: ${c(36, plan)}  ${bold("q")} quit` +
+      (flash ? "   " + c(33, flash)
+        : logView.back ? "   " + c(33, `${logView.back} lines back · G follow`)
+        : dim("   ·  ↑/↓ PgUp/PgDn scroll"));
   // The footer sits on the last row; anything between is blank.
   while (out.length < H - 1) out.push("");
   out.length = Math.max(0, H - 1);
@@ -586,7 +503,7 @@ log("[top] streaming GPU stats and agent log from the box over gpushed ssh");
 sampleBox();
 loadPlans();
 setInterval(sampleBox, 15_000);
-setInterval(() => { sampleTraffic(); void sampleLatency(); tailForwardLog(); render(); }, 1_000);
+setInterval(() => { void sampleLatency(); tailForwardLog(); render(); }, 1_000);
 stream("gpu", "nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw,power.limit --format=csv,noheader,nounits -l 2", onGpu);
 stream("agent", "tail -n 20 -F ~/.smartloop/server.log 2>/dev/null", (l) => log(`[agent] ${l}`));
 process.stdout.on("resize", render);

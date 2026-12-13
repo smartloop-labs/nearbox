@@ -60,28 +60,25 @@ prompts for what's missing:
 
 ## The dashboard: `nearbox`
 
-Run `nearbox` with no arguments to open the dashboard. It shows box and
-tunnel state, htop-style meters for the GPU (util, VRAM, temperature,
-power), and btop-style graphs (tunnel traffic in/out, agent latency, GPU
-util, VRAM, temperature, power); the logs (box agent, tunnel, commands)
-are one key away. Keys run the
-commands; their output goes to the logs, and while one runs its newest
-line shows in the header:
+Run `nearbox` with no arguments to open the dashboard: one screen of logs
+(box agent, tunnel and command output; ↑/↓ or j/k, PgUp/PgDn, g/G to scroll)
+under a header with sandbox, box and tunnel state and, at its right, small
+live graphs of GPU util, VRAM, temperature and power. Keys run the commands;
+their output goes to the logs, and while one runs its newest line shows in
+the header:
 
 | Key | Does |
 |---|---|
-| `u` | up, with a splash: stage checklist, live progress |
+| `u` | up, with a splash: stage checklist, live progress (`l` or Esc: to the logs) |
 | `s` | stop (pause; disk kept) |
 | `d` | down (asks y/N: deletes box + disk + sandbox) |
 | `L` | login (hands the terminal over for browser sign-ins) |
 | `f` | reopen the tunnel |
 | `p` | pick the GPU plan for the next up from a list (`gpushed plans`: GPU, price, availability); ↑/↓ or j/k, Enter, Esc |
-| `l` | logs, full screen (like k9s): ↑/↓ or j/k, PgUp/PgDn, g/G top/bottom, Esc back |
 | `q` | quit (`Q` also stops a running command) |
 
 `nearbox up` typed in a terminal opens the same splash. Piped or scripted,
-it prints plain output. Traffic graphs read `/proc` and are Linux-only for
-now.
+it prints plain output.
 
 ## One command: `nearbox up`
 

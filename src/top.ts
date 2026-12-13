@@ -2,7 +2,7 @@
  * nearbox top — live dashboard for the GPU-backed Docent agent: one screen.
  *
  *   header   sandbox / box / tunnel state; at its right, one-line braille
- *            graphs of GPU util, VRAM, temp and power
+ *            graphs of the box's CPU, GPU util, VRAM and power
  *   logs     the rest of the screen: the box agent's log (tail -F), the local
  *            tunnel log and nearbox command output (↑/↓ j/k PgUp/PgDn g/G scroll)
  *
@@ -28,7 +28,7 @@ const LOG_KEEP = 2000;
 
 // ---------------------------------------------------------------- state
 type Series = number[];
-const series: Record<string, Series> = { gpu: [], mem: [], temp: [], power: [] };
+const series: Record<string, Series> = { cpu: [], gpu: [], mem: [], power: [] };
 const push = (k: string, v: number) => { const s = series[k]; s.push(v); if (s.length > HISTORY) s.shift(); };
 const logs: string[] = [];
 const log = (line: string) => {
@@ -99,12 +99,28 @@ function stream(label: string, cmd: string, onLine: (l: string) => void): void {
   process.on("exit", () => child?.kill());
 }
 
+/** The box's CPU: busy share of the time between two /proc/stat "cpu" lines. */
+let lastCpu: { busy: number; total: number } | undefined;
+function onCpu(line: string): void {
+  const f = line.trim().split(/\s+/).slice(1).map(Number); // user nice system idle iowait irq softirq steal …
+  if (f.length < 4 || f.some(Number.isNaN)) return;
+  const total = f.slice(0, 8).reduce((a, b) => a + b, 0), idle = f[3] + (f[4] ?? 0);
+  if (lastCpu && total > lastCpu.total) push("cpu", (100 * (total - idle - lastCpu.busy)) / (total - lastCpu.total));
+  lastCpu = { busy: total - idle, total };
+}
+
+/** One line of the box stream: "G <nvidia-smi csv>" or "C <first line of /proc/stat>". */
+function onBox(line: string): void {
+  if (line.startsWith("G ")) onGpu(line.slice(2));
+  else if (line.startsWith("C ")) onCpu(line.slice(2));
+}
+
 function onGpu(line: string): void {
   const [util, used, total, temp, power, limit] = line.split(",").map((x) => parseFloat(x));
   if ([util, used, total].some(Number.isNaN)) return;
   memTotal = total;
   if (limit > 0) powerLimit = limit;
-  push("gpu", util); push("mem", used / 1024); push("temp", temp || 0); push("power", power || 0);
+  push("gpu", util); push("mem", used / 1024); push("power", power || 0);
 }
 
 /** New lines appended to the local tunnel log. */
@@ -347,15 +363,17 @@ const DOTS = [[0x01, 0x02, 0x04, 0x40], [0x08, 0x10, 0x20, 0x80]];
  * A btop-style area graph, `width` characters × `height` rows of braille:
  * filled under the line, newest on the right, each row tinted by its height.
  */
-function braille(s: Series, width: number, height: number, stops: RGB[], max?: number, floor = 1e-9, byValue = false): string[] {
+function braille(s: Series, width: number, height: number, stops: RGB[], max?: number, floor = 1e-9, byValue = false, baseline = false): string[] {
   const n = width * 2;
   const data = s.slice(-n);
   const pad = n - data.length;
   const top = max ?? Math.max(floor, ...data); // auto-scale, but never below floor
   const levels = height * 4;
   const dotsOf = (i: number) => {
-    const v = i < pad ? 0 : data[i - pad];
-    return v <= 0 ? 0 : Math.max(1, Math.round((Math.min(v, top) / top) * levels));
+    if (i < pad) return 0; // no sample yet
+    const v = data[i - pad];
+    // baseline: a sample of 0 (an idle GPU) still draws its bottom dot.
+    return v <= 0 ? (baseline ? 1 : 0) : Math.max(1, Math.round((Math.min(v, top) / top) * levels));
   };
   const rows: string[] = [];
   for (let r = 0; r < height; r++) {
@@ -385,13 +403,13 @@ const miniWidth = (gw: number) => 4 + gw + 9;
 function miniGraphs(gw: number): string[] {
   const none = !series.gpu.length;
   const rows: [string, string, number | undefined, string][] = [
+    ["CPU", "cpu", 100, `${last("cpu").toFixed(0)}%`],
     ["GPU", "gpu", 100, `${last("gpu").toFixed(0)}%`],
     ["MEM", "mem", memTotal ? memTotal / 1024 : undefined, `${last("mem").toFixed(1)}G`],
-    ["TMP", "temp", 100, `${last("temp").toFixed(0)}°C`],
     ["PWR", "power", powerLimit || undefined, `${last("power").toFixed(0)}W`],
   ];
   return rows.map(([label, key, max, val]) =>
-    c(36, bold(label)) + " " + (none ? dim("·".repeat(gw)) : braille(series[key], gw, 1, HOT, max, 1e-9, true)[0]) + " " + (none ? dim("-".padStart(8)) : bold(val.padStart(8))));
+    c(36, bold(label)) + " " + (none ? dim("·".repeat(gw)) : braille(series[key], gw, 1, HOT, max, 1e-9, true, true)[0]) + " " + (none ? dim("-".padStart(8)) : bold(val.padStart(8))));
 }
 
 /** Log lines tinted by their source tag. */
@@ -539,7 +557,8 @@ sampleBox();
 loadPlans();
 setInterval(sampleBox, 15_000);
 setInterval(() => { void sampleLatency(); tailForwardLog(); render(); }, 1_000);
-stream("gpu", "nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw,power.limit --format=csv,noheader,nounits -l 2", onGpu);
+// One connection for both: the GPU (first one) and the box's CPU, every 2 s.
+stream("gpu", `while :; do echo "G $(nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw,power.limit --format=csv,noheader,nounits | head -1)"; echo "C $(head -1 /proc/stat)"; sleep 2; done`, onBox);
 stream("agent", "tail -n 20 -F ~/.smartloop/server.log 2>/dev/null", (l) => { agentSeen = true; log(`[agent] ${l}`); });
 process.stdout.on("resize", render);
 if (!existsSync(join(STATE, "luxor-session.json"))) log("[nearbox] no sandbox yet: press u to bring it all up (sandbox → GPU box → Docent), p to pick the GPU first");

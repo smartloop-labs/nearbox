@@ -20,12 +20,16 @@ import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { api, getSandbox, healthy } from "./cloud.js";
-import { newLines } from "./loglines.js";
+import { newLines, readable } from "./loglines.js";
 
 const PORT = Number(process.env.TAPETUM_AGENT_PORT ?? 38540);
 const HISTORY = 120; // two samples per braille column of the mini graphs
 const LOG_KEEP = 2000;
 const LOG_LINES = 200; // asked of the sandbox each poll
+/** The first poll asks for the whole of each log (the API's most), so the
+ * dashboard opened mid-setup shows it from the start. */
+const FIRST_LOG_LINES = 1000;
+let logLines = FIRST_LOG_LINES;
 
 // ---------------------------------------------------------------- state
 type Series = number[];
@@ -62,8 +66,16 @@ async function sampleSandbox(): Promise<void> {
     const cur = await getSandbox();
     signedOut = false;
     if (!cur) { sandbox = { id: "-", status: "none", progress: "" }; box = { plan: "-", status: "-", gpu: box.gpu }; return; }
-    sandbox = { id: cur.sandbox.id, status: cur.sandbox.status, progress: cur.sandbox.progress ?? cur.sandbox.error ?? "" };
-    box = { plan: cur.box?.plan ?? cur.sandbox.plan ?? "-", status: cur.box?.status ?? "-", gpu: box.gpu };
+    const next = { id: cur.sandbox.id, status: cur.sandbox.status, progress: cur.sandbox.progress ?? cur.sandbox.error ?? "" };
+    const nextBox = { plan: cur.box?.plan ?? cur.sandbox.plan ?? "-", status: cur.box?.status ?? "-", gpu: box.gpu };
+    // Every change of state goes to the logs too, so what happened stays
+    // readable after the header has moved on.
+    if (next.id !== sandbox.id && next.id !== "-") log(`[sandbox] ${next.id}: ${next.status}`);
+    else if (next.status !== sandbox.status && sandbox.status !== "checking…") log(`[sandbox] ${next.status}`);
+    if (next.progress && next.progress !== sandbox.progress) log(`[${/^GPU box/.test(next.progress) ? "box" : "sandbox"}] ${next.progress}`);
+    if (nextBox.status !== box.status && nextBox.status !== "-") log(`[box] ${nextBox.plan} ${nextBox.status}`);
+    sandbox = next;
+    box = nextBox;
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     if (/sign in|login|401/i.test(msg)) { signedOut = true; sandbox.status = "signed out"; }
@@ -91,7 +103,8 @@ async function sampleTelemetry(): Promise<void> {
   if (telemetryBusy || !["running", "pending"].includes(sandbox.status)) return;
   telemetryBusy = true;
   try {
-    const t = await api<Telemetry>("GET", `/v1/sandbox/telemetry?lines=${LOG_LINES}`);
+    const t = await api<Telemetry>("GET", `/v1/sandbox/telemetry?lines=${logLines}`);
+    logLines = LOG_LINES;
     telemetryNote = "";
     const g = t.box?.gpus?.[0];
     if (t.box) push("cpu", Math.min(100, (100 * t.box.load1) / Math.max(1, t.box.cores)));
@@ -103,7 +116,7 @@ async function sampleTelemetry(): Promise<void> {
     }
     for (const [src, lines] of Object.entries(t.logs ?? {})) {
       const tag = LOG_TAGS[src] ?? src;
-      for (const l of newLines(seen[src] ?? [], lines)) if (!HEALTH_CHECK.test(l)) log(`[${tag}] ${l}`);
+      for (const l of newLines(seen[src] ?? [], lines)) if (!HEALTH_CHECK.test(l)) log(`[${tag}] ${readable(l)}`);
       seen[src] = lines;
     }
   } catch (e) {
@@ -113,6 +126,7 @@ async function sampleTelemetry(): Promise<void> {
     telemetryBusy = false;
   }
 }
+
 /** The agent's and gate's own health checks (the proxy's, every second) would bury everything else. */
 const HEALTH_CHECK = /GET \/health\b.*\b200\b/;
 
@@ -120,7 +134,8 @@ const HEALTH_CHECK = /GET \/health\b.*\b200\b/;
 function preparingLogs(): string | undefined {
   if (Object.keys(seen).length) return undefined;
   if (sandbox.status === "checking…") return "preparing logs… checking your sandbox";
-  if (sandbox.status === "running" || sandbox.status === "pending") return "preparing logs… asking your sandbox";
+  if (sandbox.status === "pending") return `preparing logs… ${sandbox.progress || "your sandbox is starting"}`;
+  if (sandbox.status === "running") return "preparing logs… asking your sandbox";
   return undefined;
 }
 
@@ -390,7 +405,8 @@ function miniGraphs(gw: number): string[] {
 }
 
 /** Log lines tinted by their source tag. */
-const LOG_COLORS: Record<string, number> = { agent: 32, model: 34, tunnel: 36, gate: 90, setup: 37, tapetum: 35 };
+// No dark grey (90): it barely shows on a dark terminal.
+const LOG_COLORS: Record<string, number> = { agent: 32, model: 34, tunnel: 36, gate: 37, setup: 37, tapetum: 35, sandbox: 36, box: 34 };
 function logColor(l: string): number {
   if (/error|failed|✘|denied|refused/i.test(l)) return 31;
   const tag = l.match(/^\[(\w+)\]/)?.[1] ?? "";

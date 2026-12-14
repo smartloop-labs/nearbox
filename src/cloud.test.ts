@@ -32,7 +32,7 @@ function fakeSandbox(): Promise<{ url: string; seen: { auth?: string; path?: str
 }
 
 async function viaProxy(previewUrl: string, init: RequestInit & { path: string }): Promise<Response & { close: () => void }> {
-  const proxy = createProxy({ preview_url: previewUrl, agent_token: "tok" });
+  const proxy = createProxy({ preview_url: previewUrl, agent_token: "tok" }, { localEngine: async () => null, say: () => {} });
   await new Promise<void>((r) => proxy.listen(0, "127.0.0.1", r));
   const port = (proxy.address() as AddressInfo).port;
   const res = await fetch(`http://127.0.0.1:${port}${init.path}`, init);

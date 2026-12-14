@@ -11,3 +11,17 @@ test("each poll adds only the lines after those already shown", () => {
   // nothing in common: the log moved on past the tail
   assert.deepEqual(newLines(["a"], ["p", "q"]), ["p", "q"]);
 });
+
+test("a JSON log line reads as level, message and its fields", async () => {
+  const { readable } = await import("./loglines.js");
+  assert.equal(
+    readable('{"level":"info","ts":1797273867.8116872,"msg":"using config from file","file":"/home/tenki/.slp-sandbox/Caddyfile"}'),
+    "using config from file  file=/home/tenki/.slp-sandbox/Caddyfile",
+  );
+  assert.equal(
+    readable('{"level":"warn","ts":1797273867.8137386,"logger":"http","msg":"HTTP/2 skipped because it requires TLS","network":"tcp","addr":":38540"}'),
+    "WARN HTTP/2 skipped because it requires TLS  network=tcp addr=:38540",
+  );
+  assert.equal(readable("-- Installing slp"), "-- Installing slp");
+  assert.equal(readable("{not json"), "{not json");
+});

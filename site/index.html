@@ -3,305 +3,366 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>tapetum: Docent on a cloud GPU, as if it were local</title>
-<meta name="description" content="tapetum runs Docent's agent and models on a cloud GPU and keeps docent on your machine working as if it were local. One command up, one command down.">
-<meta property="og:title" content="tapetum">
+<title>tapetum: your cloud GPU + agent sandbox</title>
+<meta name="description" content="tapetum gives Docent an always-on agent sandbox and a GPU on demand, and keeps docent on your machine working as if both were local.">
 <link rel="canonical" href="https://tapetum.dev/">
 <meta property="og:url" content="https://tapetum.dev/">
-<meta property="og:description" content="Docent on a cloud GPU, as if it were local. One command up, one command down.">
-<meta name="theme-color" content="#0b0d12">
+<meta property="og:title" content="tapetum: your cloud GPU + agent sandbox">
+<meta property="og:description" content="An always-on agent sandbox and a GPU on demand, for Docent. One command up, one command down.">
+<meta name="theme-color" content="#07080b">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <style>
   :root {
-    --bg: #0b0d12;
-    --bg-2: #11141b;
-    --card: #141823;
-    --line: #232838;
-    --ink: #e8e6df;
-    --dim: #9198a8;
-    --faint: #5c6376;
-    --eye: #f2c14e;
-    --eye-2: #9be37a;
-    --glow: rgba(242, 193, 78, 0.35);
-    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    --bg: #07080b;
+    --panel: #0d0f14;
+    --line: #1b1f29;
+    --line-2: #262b38;
+    --ink: #eceae4;
+    --dim: #8b91a0;
+    --faint: #555b6a;
+    --accent: #f2c14e;
+    --cool: #8fb8ff;
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, "JetBrains Mono", Menlo, Consolas, monospace;
     --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
-    --radius: 14px;
   }
   * { box-sizing: border-box; }
   html { scroll-behavior: smooth; }
-  body {
-    margin: 0; background: var(--bg); color: var(--ink);
-    font: 16px/1.6 var(--sans); -webkit-font-smoothing: antialiased;
-    background-image:
-      radial-gradient(ellipse 60% 40% at 50% -5%, rgba(242,193,78,0.10), transparent 70%),
-      radial-gradient(circle at 1px 1px, rgba(255,255,255,0.035) 1px, transparent 0);
-    background-size: auto, 22px 22px;
-  }
-  a { color: var(--eye); text-decoration: none; }
-  a:hover { text-decoration: underline; }
-  code, pre { font-family: var(--mono); }
-  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
+  a { color: inherit; text-decoration: none; }
+  code { font-family: var(--mono); font-size: .92em; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 28px; }
+  .label { font: 500 12px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--faint); }
 
-  nav { display: flex; align-items: center; justify-content: space-between; padding: 22px 0; }
-  .brand { display: flex; align-items: center; gap: 10px; font: 600 17px var(--mono); color: var(--ink); }
-  .brand:hover { text-decoration: none; }
-  nav .links { display: flex; gap: 22px; font-size: 14px; }
-  nav .links a { color: var(--dim); }
-  nav .links a:hover { color: var(--ink); text-decoration: none; }
+  /* nav */
+  nav { position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; padding: 24px 0; }
+  .brand { display: flex; align-items: center; gap: 10px; font: 600 15px var(--mono); letter-spacing: .02em; }
+  nav .links { display: flex; gap: 26px; font: 13px var(--mono); color: var(--dim); }
+  nav .links a:hover { color: var(--ink); }
 
   /* hero */
-  .hero { padding: 64px 0 40px; text-align: center; }
-  .mask { width: 300px; max-width: 80vw; margin: 0 auto 30px; animation: float 7s ease-in-out infinite; }
-  .mask svg { display: block; width: 100%; height: auto; overflow: visible;
-    filter: drop-shadow(0 0 18px rgba(242,193,78,0.28)) drop-shadow(0 18px 30px rgba(0,0,0,0.6)); }
-  @keyframes float { 0%, 100% { transform: translateY(0) rotate(-1deg); } 50% { transform: translateY(-6px) rotate(1deg); } }
-  @media (prefers-reduced-motion: reduce) { .mask { animation: none; } }
+  .hero { position: relative; display: grid; grid-template-columns: 1.05fr 1fr; align-items: center; gap: 24px; min-height: 640px; padding: 24px 0 64px; }
+  .hero h1 { font-size: clamp(40px, 5.6vw, 68px); line-height: 1.02; letter-spacing: -0.035em; font-weight: 650; margin: 18px 0 22px; }
+  .hero h1 span { color: var(--dim); }
+  .hero h1 b { font-weight: 650; color: var(--accent); }
+  .lede { color: var(--dim); font-size: 18px; max-width: 520px; margin: 0 0 34px; }
+  .install { display: flex; align-items: center; gap: 14px; max-width: 520px; border: 1px solid var(--line-2); background: rgba(13,15,20,.8); padding: 10px 10px 10px 18px; font: 14px var(--mono); }
+  .install .p { color: var(--faint); }
+  .install code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; }
+  .hero > * { min-width: 0; }
+  body { overflow-x: hidden; }
+  .copy { font: 600 12px var(--mono); letter-spacing: .06em; text-transform: uppercase; background: var(--ink); color: var(--bg); border: 0; padding: 9px 14px; cursor: pointer; }
+  .copy:hover { background: var(--accent); }
+  .sub-links { margin-top: 18px; display: flex; gap: 22px; font: 13px var(--mono); color: var(--faint); }
+  .sub-links a { color: var(--dim); border-bottom: 1px solid var(--line-2); }
+  .sub-links a:hover { color: var(--ink); }
 
-  .ascii {
-    display: inline-block; text-align: left; margin: 0 auto 26px; color: var(--eye);
-    font: 18px/1 var(--mono); white-space: pre; text-shadow: 0 0 8px rgba(242,193,78,0.3);
-    max-width: 100%; overflow-x: auto;
-  }
-  h1 { font-size: clamp(32px, 5vw, 52px); line-height: 1.1; margin: 0 0 16px; letter-spacing: -0.02em; }
-  h1 em { font-style: normal; color: var(--eye); }
-  .lede { color: var(--dim); font-size: 19px; max-width: 640px; margin: 0 auto 34px; }
-
-  .install {
-    display: inline-flex; align-items: center; gap: 14px; background: var(--card);
-    border: 1px solid var(--line); border-radius: 12px; padding: 12px 12px 12px 20px;
-    font: 15px var(--mono); max-width: 100%;
-  }
-  .install .p { color: var(--faint); user-select: none; }
-  .install code { white-space: nowrap; overflow-x: auto; }
-  button.copy {
-    font: 600 13px var(--sans); color: #1a1406; background: var(--eye); border: 0;
-    border-radius: 8px; padding: 8px 14px; cursor: pointer;
-  }
-  button.copy:hover { filter: brightness(1.08); }
-  .alt { color: var(--faint); font-size: 14px; margin-top: 14px; }
+  .globe-wrap { position: relative; aspect-ratio: 1; width: 100%; max-width: 560px; justify-self: end; }
+  #globe { width: 100%; height: 100%; display: block; }
+  .tag { position: absolute; font: 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); white-space: nowrap; pointer-events: none; transform: translate(-50%, -50%); padding: 3px 7px; border: 1px solid var(--line-2); background: rgba(7,8,11,.78); transition: opacity .3s; }
+  .tag i { display: inline-block; width: 6px; height: 6px; margin-right: 7px; vertical-align: 1px; background: var(--cool); }
+  .tag.gpu i { background: var(--accent); }
+  .tag.you i { background: var(--ink); }
 
   /* sections */
-  section { padding: 56px 0; border-top: 1px solid var(--line); }
-  h2 { font-size: 28px; margin: 0 0 10px; letter-spacing: -0.01em; }
-  .sub { color: var(--dim); margin: 0 0 30px; max-width: 680px; }
+  section { border-top: 1px solid var(--line); padding: 88px 0; }
+  h2 { font-size: clamp(28px, 3.4vw, 40px); letter-spacing: -0.025em; line-height: 1.1; margin: 14px 0 16px; font-weight: 620; }
+  .sub { color: var(--dim); max-width: 640px; margin: 0 0 44px; font-size: 17px; }
 
-  .flow { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; gap: 14px; align-items: stretch; }
-  .node { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
-  .node .k { font: 12px var(--mono); color: var(--faint); text-transform: uppercase; letter-spacing: .08em; }
-  .node .t { font-weight: 600; margin: 6px 0 4px; }
-  .node .d { color: var(--dim); font-size: 14px; }
-  .node.hot { border-color: rgba(242,193,78,0.45); box-shadow: 0 0 30px -8px var(--glow); }
-  .arrow { align-self: center; color: var(--eye); font: 13px var(--mono); text-align: center; }
-  .arrow span { display: block; color: var(--faint); font-size: 11px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); }
+  .pair > div { padding: 34px; }
+  .pair > div + div { border-left: 1px solid var(--line); }
+  .pair h3 { margin: 14px 0 10px; font-size: 22px; letter-spacing: -0.01em; font-weight: 600; }
+  .pair p { color: var(--dim); margin: 0 0 22px; }
+  .spec { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+  .spec li { display: flex; justify-content: space-between; gap: 16px; padding: 11px 0; border-bottom: 1px solid var(--line); font: 13px var(--mono); color: var(--dim); }
+  .spec li b { color: var(--ink); font-weight: 500; text-align: right; }
+  .spec li b a { border-bottom: 1px solid var(--line-2); }
+  .dot { display: inline-block; width: 8px; height: 8px; margin-right: 10px; background: var(--cool); }
+  .dot.gpu { background: var(--accent); }
 
-  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
-  @media (max-width: 900px) { .grid { grid-template-columns: repeat(2, 1fr); } }
-  @media (max-width: 560px) { .grid { grid-template-columns: 1fr; } }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; }
-  .card h3 { margin: 0 0 8px; font-size: 17px; }
-  .card p { margin: 0; color: var(--dim); font-size: 15px; }
-  .card code { color: var(--eye-2); font-size: 14px; }
+  .steps { display: grid; grid-template-columns: repeat(8, 1fr); border: 1px solid var(--line); }
+  .step { padding: 20px 16px 22px; border-right: 1px solid var(--line); position: relative; }
+  .step:last-child { border-right: 0; }
+  .step .n { font: 11px var(--mono); color: var(--faint); }
+  .step .t { font: 500 14px var(--mono); margin-top: 26px; }
+  .step::before { content: ""; position: absolute; left: 0; top: 0; height: 2px; width: 0; background: var(--accent); animation: fill 8s linear infinite; animation-delay: calc(var(--i) * 1s); }
+  @keyframes fill { 0% { width: 0; opacity: 1; } 12% { width: 100%; opacity: 1; } 90% { width: 100%; opacity: 1; } 100% { width: 100%; opacity: 0; } }
 
-  .term {
-    background: #07080c; border: 1px solid var(--line); border-radius: var(--radius);
-    overflow: hidden; box-shadow: 0 20px 60px -20px rgba(0,0,0,.6);
-  }
-  .term .bar { display: flex; gap: 7px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
-  .term .bar i { width: 11px; height: 11px; border-radius: 50%; background: #2a2f3d; }
-  .term pre { margin: 0; padding: 20px 22px; font-size: 14px; line-height: 1.75; overflow-x: auto; color: var(--ink); }
+  .term { border: 1px solid var(--line); background: var(--panel); margin-top: 28px; }
+  .term .bar { display: flex; justify-content: space-between; padding: 10px 16px; border-bottom: 1px solid var(--line); font: 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--faint); }
+  .term pre { margin: 0; padding: 22px 24px; font: 14px/1.9 var(--mono); overflow-x: auto; }
   .term .c { color: var(--faint); }
-  .term .p { color: var(--eye); }
+  .term .p { color: var(--accent); }
 
-  .keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 18px; }
-  .key { display: flex; gap: 10px; align-items: center; color: var(--dim); font-size: 14px; }
-  kbd {
-    font: 600 13px var(--mono); color: var(--ink); background: var(--bg-2); border: 1px solid var(--line);
-    border-bottom-width: 2px; border-radius: 6px; padding: 2px 8px; min-width: 26px; text-align: center;
-  }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
+  .cell { padding: 30px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .cell h3 { margin: 0 0 10px; font-size: 17px; font-weight: 600; }
+  .cell p { margin: 0; color: var(--dim); font-size: 15px; }
+  .cell code { color: var(--ink); }
+  kbd { font: 12px var(--mono); border: 1px solid var(--line-2); padding: 1px 6px; color: var(--ink); }
 
-  .name { display: grid; grid-template-columns: 1fr 1.3fr; gap: 40px; align-items: center; }
-  .name blockquote { margin: 0; font-size: 22px; line-height: 1.45; color: var(--ink); }
-  .name blockquote b { color: var(--eye); font-weight: 600; }
-  .name p { color: var(--dim); }
+  .need { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); }
+  .need > div { padding: 26px 28px; }
+  .need > div + div { border-left: 1px solid var(--line); }
+  .need b { display: block; font-weight: 600; margin: 10px 0 6px; }
+  .need p { margin: 0; color: var(--dim); font-size: 15px; }
+  .need a { border-bottom: 1px solid var(--line-2); }
 
-  .reqs { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
-  .req { border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-size: 14px; color: var(--dim); }
-  .req a { color: var(--ink); }
+  .name { color: var(--dim); font-size: 15px; max-width: 640px; margin-top: 44px; }
+  .name b { color: var(--ink); font-weight: 600; }
 
-  footer { border-top: 1px solid var(--line); padding: 32px 0 48px; color: var(--faint); font-size: 14px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+  footer { border-top: 1px solid var(--line); padding: 34px 0 56px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 14px; font: 12px var(--mono); color: var(--faint); }
   footer a { color: var(--dim); }
+  footer a:hover { color: var(--ink); }
 
-  @media (max-width: 760px) {
-    .flow { grid-template-columns: 1fr; }
-    .arrow { transform: rotate(90deg); padding: 4px 0; }
-    .arrow span { display: none; }
-    .name { grid-template-columns: 1fr; gap: 16px; }
-    nav .links a.hide-sm { display: none; }
-    .ascii { font-size: 10px; }
+  @media (max-width: 900px) {
+    .hero { grid-template-columns: 1fr; min-height: 0; padding-top: 8px; }
+    .globe-wrap { justify-self: center; max-width: 440px; order: -1; margin-bottom: -40px; }
+    .pair, .need { grid-template-columns: 1fr; }
+    .pair > div + div, .need > div + div { border-left: 0; border-top: 1px solid var(--line); }
+    .steps { grid-template-columns: repeat(4, 1fr); }
+    .step:nth-child(4) { border-right: 0; }
+    .step:nth-child(-n+4) { border-bottom: 1px solid var(--line); }
+    .grid { grid-template-columns: 1fr 1fr; }
   }
+  @media (max-width: 560px) {
+    .wrap { padding: 0 20px; }
+    nav .links .hide-sm { display: none; }
+    .grid { grid-template-columns: 1fr; }
+    .steps { grid-template-columns: repeat(2, 1fr); }
+    .step:nth-child(even) { border-right: 0; }
+    .step:nth-child(-n+6) { border-bottom: 1px solid var(--line); }
+  }
+  @media (prefers-reduced-motion: reduce) { .step::before { animation: none; width: 100%; } }
 </style>
 </head>
 <body>
 <div class="wrap">
   <nav>
-    <a class="brand" href="#"><img src="favicon.svg" width="24" height="24" alt="">tapetum</a>
+    <a class="brand" href="/"><img src="favicon.svg" width="22" height="22" alt="">tapetum</a>
     <div class="links">
       <a class="hide-sm" href="#how">How it works</a>
-      <a class="hide-sm" href="#use">Use it</a>
+      <a class="hide-sm" href="#up">tapetum up</a>
       <a href="https://github.com/smartloop-labs/tapetum">GitHub</a>
     </div>
   </nav>
 
   <header class="hero">
-    <div class="mask" role="img" aria-label="A masquerade mask with glowing cat eyes"><svg viewBox="-4 -4 248 124" xmlns="http://www.w3.org/2000/svg">
-  <defs>
-    <radialGradient id="m-iris" cx="50%" cy="50%" r="50%">
-      <stop offset="0" stop-color="#fff3c4"/><stop offset=".35" stop-color="#f2c14e"/>
-      <stop offset=".8" stop-color="#c98a12"/><stop offset="1" stop-color="#6b4a08"/>
-    </radialGradient>
-    <linearGradient id="m-face" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#2a2433"/><stop offset="1" stop-color="#0f0d14"/>
-    </linearGradient>
-    <linearGradient id="m-gold" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#fbe7a1"/><stop offset=".5" stop-color="#e0a93a"/><stop offset="1" stop-color="#8c6316"/>
-    </linearGradient>
-    <path id="m-shape" d="M120 34 C104 22 76 16 52 22 C34 16 16 6 4 4 C10 22 14 42 22 62 C34 92 72 104 98 94 C110 90 114 80 120 76 C126 80 130 90 142 94 C168 104 206 92 218 62 C226 42 230 22 236 4 C224 6 206 16 188 22 C164 16 136 22 120 34 Z"/>
-    <path id="m-holeL" d="M40 54 Q66 30 104 52 Q70 76 40 54 Z"/>
-    <path id="m-holeR" d="M200 54 Q174 30 136 52 Q170 76 200 54 Z"/>
-    <clipPath id="m-clipL"><use href="#m-holeL"/></clipPath>
-    <clipPath id="m-clipR"><use href="#m-holeR"/></clipPath>
-    <mask id="m-cut"><rect width="240" height="120" fill="#fff"/><use href="#m-holeL" fill="#000"/><use href="#m-holeR" fill="#000"/></mask>
-  </defs>
-  <!-- eyes behind the mask -->
-  <g clip-path="url(#m-clipL)">
-    <rect x="30" y="20" width="84" height="64" fill="#1a1405"/>
-    <circle cx="72" cy="53" r="20" fill="url(#m-iris)"/>
-    <path d="M72 35 Q78 53 72 71 Q66 53 72 35 Z" fill="#07080b"/>
-    <ellipse cx="79" cy="45" rx="3.4" ry="2.4" fill="#fffbe8" opacity=".9"/>
-  </g>
-  <g clip-path="url(#m-clipR)">
-    <rect x="126" y="20" width="84" height="64" fill="#1a1405"/>
-    <circle cx="168" cy="53" r="20" fill="url(#m-iris)"/>
-    <path d="M168 35 Q174 53 168 71 Q162 53 168 35 Z" fill="#07080b"/>
-    <ellipse cx="175" cy="45" rx="3.4" ry="2.4" fill="#fffbe8" opacity=".9"/>
-  </g>
-  <!-- the mask -->
-  <use href="#m-shape" fill="url(#m-face)" mask="url(#m-cut)"/>
-  <use href="#m-shape" fill="none" stroke="url(#m-gold)" stroke-width="2.5" stroke-linejoin="round"/>
-  <use href="#m-holeL" fill="none" stroke="url(#m-gold)" stroke-width="2"/>
-  <use href="#m-holeR" fill="none" stroke="url(#m-gold)" stroke-width="2"/>
-  <!-- filigree -->
-  <g fill="none" stroke="url(#m-gold)" stroke-width="1.4" stroke-linecap="round" opacity=".85">
-    <path d="M30 40 C26 30 34 24 40 30 C44 34 38 38 36 34"/>
-    <path d="M210 40 C214 30 206 24 200 30 C196 34 202 38 204 34"/>
-    <path d="M40 78 C52 90 70 92 84 86"/>
-    <path d="M200 78 C188 90 170 92 156 86"/>
-    <path d="M110 30 C114 24 126 24 130 30"/>
-  </g>
-  <g fill="#f2c14e">
-    <circle cx="120" cy="44" r="3"/>
-    <circle cx="20" cy="18" r="2.2"/>
-    <circle cx="220" cy="18" r="2.2"/>
-  </g>
-</svg></div>
-    <div><pre class="ascii" aria-label="tapetum">█▄                 ▄█
-▀███▄▄▄▄     ▄▄▄▄███▀   ▀▀█▀▀ ▄▀▀▀▄ █▀▀▀▄ █▀▀▀▀ ▀▀█▀▀ █   █ █▄ ▄█
- ▀██▀ ▄ ▀█ █▀ ▄ ▀██▀      █   █▀▀▀█ █▀▀▀  █▀▀▀    █   █   █ █ ▀ █
-  ▀██▄▄▄█▀ ▀█▄▄▄██▀       ▀   ▀   ▀ ▀     ▀▀▀▀▀   ▀    ▀▀▀  ▀   ▀
-     ▀▀▀▀   ▀▀▀▀</pre></div>
-    <h1>Docent on a cloud GPU,<br><em>as if it were local.</em></h1>
-    <p class="lede">tapetum runs Docent's agent and models on a GPU box in the cloud, and keeps plain <code>docent</code> on your machine pointed at it. One command up, one command down.</p>
-    <div class="install">
-      <span class="p">$</span><code id="cmd">brew install smartloop-labs/tap/tapetum</code>
-      <button class="copy" type="button" data-copy="brew install smartloop-labs/tap/tapetum">Copy</button>
+    <div>
+      <div class="label">For Docent · on Luxor + gpushed</div>
+      <h1>Your cloud GPU<br><span>+</span> <b>agent sandbox.</b></h1>
+      <p class="lede">tapetum gives Docent an always-on agent sandbox and a GPU on demand, and keeps <code>docent</code> on your machine working as if both were local. One command up, one command down.</p>
+      <div class="install">
+        <span class="p">$</span><code>brew install smartloop-labs/tap/tapetum</code>
+        <button class="copy" type="button" data-copy="brew install smartloop-labs/tap/tapetum">Copy</button>
+      </div>
+      <div class="sub-links">
+        <a href="https://github.com/smartloop-labs/tapetum#readme">Read the docs</a>
+        <a href="https://github.com/smartloop-labs/tapetum/releases">Releases</a>
+      </div>
     </div>
-    <div class="alt">or from source: <code>git clone https://github.com/smartloop-labs/tapetum</code></div>
+    <div class="globe-wrap" aria-hidden="true">
+      <canvas id="globe"></canvas>
+      <div class="tag you"><i></i>your machine</div>
+      <div class="tag"><i></i>agent sandbox</div>
+      <div class="tag gpu"><i></i>GPU box</div>
+    </div>
   </header>
 
   <section id="how">
-    <h2>How it works</h2>
-    <p class="sub">Your terminal stays where it is. The heavy lifting moves to a GPU you rent only while you use it, reached through a small always-on relay.</p>
-    <div class="flow">
-      <div class="node">
-        <div class="k">your machine</div>
-        <div class="t">docent</div>
-        <div class="d">The UI you already use. Reads Docent's agent file and talks to the box.</div>
+    <div class="label">How it works</div>
+    <h2>Two machines in the cloud.<br>One <code>docent</code> on your desk.</h2>
+    <p class="sub">The sandbox stays up and keeps the connection; the GPU runs only while you need it. Your terminal never changes.</p>
+    <div class="pair">
+      <div>
+        <div class="label"><span class="dot"></span>Always on</div>
+        <h3>Agent sandbox</h3>
+        <p>A small CPU machine on Luxor. It drives the GPU box, holds the tunnel back to your laptop, and keeps going when your laptop sleeps.</p>
+        <ul class="spec">
+          <li><span>Runs on</span><b><a href="https://app.luxor.ai">Luxor</a></b></li>
+          <li><span>CPU</span><b>4 cores</b></li>
+          <li><span>Stays up</span><b>12 h per run, up to 24 h</b></li>
+          <li><span>Name</span><b>like swift-otter-3f2a</b></li>
+        </ul>
       </div>
-      <div class="arrow">──▶<span>tunnel</span></div>
-      <div class="node">
-        <div class="k">Luxor sandbox</div>
-        <div class="t">always-on relay</div>
-        <div class="d">Cheap, no GPU. Drives the box headlessly and holds the tunnel.</div>
-      </div>
-      <div class="arrow">──▶<span>ssh</span></div>
-      <div class="node hot">
-        <div class="k">cloud GPU box</div>
-        <div class="t">Docent agent + models</div>
-        <div class="d">L4, A100 and more. Models download here, not on your laptop.</div>
+      <div>
+        <div class="label"><span class="dot gpu"></span>On demand</div>
+        <h3>GPU box</h3>
+        <p>A GPU machine on gpushed, running Docent's agent and its models. Start it with one command, pause it with the disk kept, or delete it when you're done.</p>
+        <ul class="spec">
+          <li><span>Runs on</span><b><a href="https://gpushed.dev">gpushed</a></b></li>
+          <li><span>GPU</span><b>L4, A100 and more</b></li>
+          <li><span>Models</span><b>download on the box</b></li>
+          <li><span>Stop</span><b>disk kept, resumes with <code>up</code></b></li>
+        </ul>
       </div>
     </div>
   </section>
 
-  <section id="use">
-    <h2>Four commands</h2>
-    <p class="sub">tapetum signs you in, creates the sandbox, brings up the box, installs Docent there, opens the tunnel and points your local <code>docent</code> at it.</p>
+  <section id="up">
+    <div class="label">tapetum up</div>
+    <h2>Eight steps. You type one command.</h2>
+    <p class="sub">Each step shows in the dashboard as it happens. When it's done, plain <code>docent</code> runs on the GPU box from any terminal.</p>
+    <div class="steps">
+      <div class="step" style="--i:0"><div class="n">01</div><div class="t">sign-ins</div></div>
+      <div class="step" style="--i:1"><div class="n">02</div><div class="t">sandbox</div></div>
+      <div class="step" style="--i:2"><div class="n">03</div><div class="t">GPU box</div></div>
+      <div class="step" style="--i:3"><div class="n">04</div><div class="t">connect</div></div>
+      <div class="step" style="--i:4"><div class="n">05</div><div class="t">agent</div></div>
+      <div class="step" style="--i:5"><div class="n">06</div><div class="t">tunnel</div></div>
+      <div class="step" style="--i:6"><div class="n">07</div><div class="t">models</div></div>
+      <div class="step" style="--i:7"><div class="n">08</div><div class="t">docent → box</div></div>
+    </div>
     <div class="term">
-      <div class="bar"><i></i><i></i><i></i></div>
-<pre><span class="p">$</span> tapetum up            <span class="c"># or pick the GPU: tapetum up a100</span>
-<span class="p">$</span> docent                <span class="c"># runs on the GPU box</span>
-<span class="p">$</span> tapetum               <span class="c"># dashboard: GPU, traffic, logs</span>
-<span class="p">$</span> tapetum down          <span class="c"># delete the box and the sandbox</span></pre>
-    </div>
-    <div class="keys" aria-label="Dashboard keys">
-      <div class="key"><kbd>u</kbd> up</div>
-      <div class="key"><kbd>s</kbd> stop, disk kept</div>
-      <div class="key"><kbd>d</kbd> down</div>
-      <div class="key"><kbd>p</kbd> pick the GPU</div>
-      <div class="key"><kbd>f</kbd> reopen tunnel</div>
-      <div class="key"><kbd>L</kbd> login</div>
+      <div class="bar"><span>terminal</span><span>~</span></div>
+<pre><span class="p">$</span> tapetum up a100      <span class="c"># sandbox + an A100 box, docent pointed at it</span>
+<span class="p">$</span> docent               <span class="c"># now runs on the GPU box</span>
+<span class="p">$</span> tapetum              <span class="c"># dashboard: logs, steps, CPU / GPU / memory / power</span>
+<span class="p">$</span> tapetum stop         <span class="c"># pause: box stopped, disk kept</span>
+<span class="p">$</span> tapetum down         <span class="c"># delete the box and the sandbox</span></pre>
     </div>
   </section>
 
   <section>
-    <h2>What you get</h2>
-    <p class="sub">Built to disappear: once it's up, you just use Docent.</p>
+    <div class="label">What you get</div>
+    <h2>Built to disappear.</h2>
+    <p class="sub">Once it's up, you just use Docent.</p>
     <div class="grid">
-      <div class="card"><h3>Plain <code>docent</code>, from any terminal</h3><p>tapetum writes Docent's agent file, so every shell uses the box. If the tunnel drops, Docent reopens it and starts the box first.</p></div>
-      <div class="card"><h3>Pick your GPU</h3><p><code>tapetum up a100</code>, or press <kbd>p</kbd> in the dashboard to choose from the available GPUs with price and availability.</p></div>
-      <div class="card"><h3>A live dashboard</h3><p>One screen: logs from the agent and tunnel, the steps of <code>up</code> as they happen, and small graphs of the box's CPU, GPU, memory and power.</p></div>
-      <div class="card"><h3>Pause or remove</h3><p><code>tapetum stop</code> keeps the disk and pauses the sandbox. <code>tapetum down</code> deletes everything, and only the sandboxes this machine created.</p></div>
-      <div class="card"><h3>No sign-in for local models</h3><p>The agent on the box runs local models without a Smartloop sign-in. Use <code>/login</code> in Docent only for cloud features.</p></div>
-      <div class="card"><h3>Bypass any time</h3><p><code>DOCENT_LOCAL=1 docent</code> runs your local Docent once, without touching the box.</p></div>
+      <div class="cell"><h3>Plain <code>docent</code>, any terminal</h3><p>tapetum writes Docent's agent file, so every shell uses the box. If the tunnel drops, Docent reopens it and starts the box first.</p></div>
+      <div class="cell"><h3>Pick the GPU</h3><p><code>tapetum up a100</code>, or press <kbd>p</kbd> in the dashboard to choose by price and availability.</p></div>
+      <div class="cell"><h3>A live dashboard</h3><p>Logs from the agent and tunnel, the steps of <code>up</code>, and small graphs of the box's CPU, GPU, memory and power.</p></div>
+      <div class="cell"><h3>Pause or remove</h3><p><code>stop</code> keeps the disk. <code>down</code> deletes everything, and only the sandboxes this machine created.</p></div>
+      <div class="cell"><h3>Local models, no sign-in</h3><p>The agent on the box runs local models without a Smartloop sign-in. Sign in only for cloud features.</p></div>
+      <div class="cell"><h3>Local any time</h3><p><code>DOCENT_LOCAL=1 docent</code> runs Docent on your machine once, without touching the box.</p></div>
     </div>
-  </section>
-
-  <section class="name">
-    <blockquote>The <b>tapetum</b> is the mirror behind a cat's eye that lets it see in the dark.</blockquote>
-    <p>tapetum is the GPU behind your <code>docent</code>. You don't see it, but it does the heavy lifting, and it's only there while you need it.</p>
   </section>
 
   <section>
-    <h2>Before you start</h2>
-    <p class="sub">Three things on your side, and one bill:</p>
-    <div class="reqs">
-      <span class="req"><a href="https://app.luxor.ai">Luxor CLI</a>, signed in</span>
-      <span class="req"><a href="https://smartloop.ai">Docent</a> on this machine</span>
-      <span class="req">Credit in your <a href="https://smartloop.ai">Smartloop</a> account: one bill for the GPU and everything else</span>
-      <span class="req">Node.js (Homebrew installs it)</span>
+    <div class="label">Before you start</div>
+    <h2>Three things. One bill.</h2>
+    <div class="need">
+      <div><div class="label">01</div><b>Luxor CLI</b><p>Signed in. It runs the agent sandbox. <a href="https://app.luxor.ai">app.luxor.ai</a></p></div>
+      <div><div class="label">02</div><b>Docent</b><p>On this machine. <a href="https://smartloop.ai">smartloop.ai</a></p></div>
+      <div><div class="label">03</div><b>Smartloop credit</b><p>Top up once; the GPU and everything else are on one bill.</p></div>
     </div>
+    <p class="name"><b>Why tapetum?</b> The tapetum is the layer behind a cat's eye that lets it see in the dark. tapetum is the compute behind your <code>docent</code>: out of sight, doing the heavy lifting.</p>
   </section>
 
   <footer>
-    <span>tapetum · by <a href="https://smartloop.ai">Smartloop</a> · Apache-2.0</span>
-    <span><a href="https://github.com/smartloop-labs/tapetum">GitHub</a> · <a href="https://github.com/smartloop-labs/tapetum#readme">Docs</a></span>
+    <span>tapetum · <a href="https://smartloop.ai">Smartloop</a> · powered by <a href="https://app.luxor.ai">Luxor</a> and <a href="https://gpushed.dev">gpushed</a> · Apache-2.0</span>
+    <span><a href="https://github.com/smartloop-labs/tapetum">GitHub</a> · <a href="https://github.com/smartloop-labs/tapetum#readme">Docs</a> · <a href="https://github.com/smartloop-labs/tapetum/releases">Releases</a></span>
   </footer>
 </div>
+
 <script>
+  // Copy button
   document.querySelectorAll("button.copy").forEach((b) => b.addEventListener("click", async () => {
     try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = "Copied"; }
-    catch { b.textContent = "Select ⌘C"; }
+    catch { b.textContent = "Select"; }
     setTimeout(() => (b.textContent = "Copy"), 1600);
   }));
+
+  // Globe: a dotted sphere, three nodes, arcs with pulses running between them.
+  (() => {
+    const canvas = document.getElementById("globe");
+    const wrap = canvas.parentElement;
+    const ctx = canvas.getContext("2d");
+    const tags = [...wrap.querySelectorAll(".tag")];
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const rad = (d) => (d * Math.PI) / 180;
+
+    // Fibonacci sphere
+    const N = 1600, pts = [];
+    for (let i = 0; i < N; i++) {
+      const y = 1 - (i / (N - 1)) * 2, r = Math.sqrt(1 - y * y), th = i * Math.PI * (3 - Math.sqrt(5));
+      pts.push([Math.cos(th) * r, y, Math.sin(th) * r]);
+    }
+    const fromLatLon = (lat, lon) => [Math.cos(rad(lat)) * Math.cos(rad(lon)), Math.sin(rad(lat)), Math.cos(rad(lat)) * Math.sin(rad(lon))];
+    // your machine, agent sandbox, GPU box
+    const nodes = [fromLatLon(-6, 32), fromLatLon(14, 78), fromLatLon(-28, 120)];
+    const colors = ["#eceae4", "#8fb8ff", "#f2c14e"];
+    const links = [[0, 1], [1, 2]];
+
+    const slerp = (a, b, t) => {
+      const d = Math.acos(Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]));
+      const s = Math.sin(d);
+      const ka = Math.sin((1 - t) * d) / s, kb = Math.sin(t * d) / s;
+      return [a[0] * ka + b[0] * kb, a[1] * ka + b[1] * kb, a[2] * ka + b[2] * kb];
+    };
+    const arc = (a, b, t) => { const p = slerp(a, b, t), h = 1 + 0.22 * Math.sin(Math.PI * t); return [p[0] * h, p[1] * h, p[2] * h]; };
+
+    let W = 0, H = 0, R = 0;
+    const size = () => {
+      const dpr = Math.min(2, devicePixelRatio || 1);
+      W = wrap.clientWidth; H = wrap.clientHeight; R = Math.min(W, H) * 0.38;
+      canvas.width = W * dpr; canvas.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    size(); addEventListener("resize", size);
+
+    const tilt = rad(-18);
+    const project = (p, rot) => {
+      const x = p[0] * Math.cos(rot) - p[2] * Math.sin(rot);
+      const z = p[0] * Math.sin(rot) + p[2] * Math.cos(rot);
+      const y = p[1] * Math.cos(tilt) - z * Math.sin(tilt);
+      const z2 = p[1] * Math.sin(tilt) + z * Math.cos(tilt);
+      return [W / 2 + x * R, H / 2 - y * R, z2];
+    };
+
+    const draw = (time) => {
+      // swings gently around a view that keeps all three nodes in front
+      const rot = 0.35 + (still ? 0 : 0.5 * Math.sin(time * 0.00012));
+      ctx.clearRect(0, 0, W, H);
+
+      const g = ctx.createRadialGradient(W / 2, H / 2, R * 0.6, W / 2, H / 2, R * 1.35);
+      g.addColorStop(0, "rgba(143,184,255,0.05)"); g.addColorStop(1, "rgba(143,184,255,0)");
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = "rgba(143,184,255,0.12)"; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(W / 2, H / 2, R, 0, Math.PI * 2); ctx.stroke();
+
+      for (const p of pts) {
+        const [x, y, z] = project(p, rot);
+        if (z < -0.05) continue;
+        ctx.fillStyle = `rgba(200,214,240,${0.1 + 0.62 * z})`;
+        ctx.fillRect(x - 0.8, y - 0.8, 1.6, 1.6);
+      }
+
+      links.forEach(([a, b], li) => {
+        ctx.beginPath();
+        let started = false;
+        for (let i = 0; i <= 64; i++) {
+          const [x, y, z] = project(arc(nodes[a], nodes[b], i / 64), rot);
+          if (z < -0.1) { started = false; continue; }
+          started ? ctx.lineTo(x, y) : ctx.moveTo(x, y); started = true;
+        }
+        ctx.strokeStyle = "rgba(236,234,228,0.28)"; ctx.lineWidth = 1; ctx.stroke();
+        if (!still) {
+          for (const dir of [0, 1]) {
+            let t = (time * 0.00025 + li * 0.37 + dir * 0.5) % 1;
+            if (dir) t = 1 - t;
+            const [x, y, z] = project(arc(nodes[a], nodes[b], t), rot);
+            if (z < -0.1) continue;
+            ctx.fillStyle = li ? "#f2c14e" : "#8fb8ff";
+            ctx.beginPath(); ctx.arc(x, y, 2.2, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+      });
+
+      nodes.forEach((n, i) => {
+        const [x, y, z] = project(n, rot);
+        const vis = z > -0.02;
+        if (vis) {
+          ctx.strokeStyle = colors[i]; ctx.globalAlpha = 0.35;
+          ctx.beginPath(); ctx.arc(x, y, 9 + (still ? 0 : 3 * Math.sin(time * 0.003 + i)), 0, Math.PI * 2); ctx.stroke();
+          ctx.globalAlpha = 1; ctx.fillStyle = colors[i]; ctx.fillRect(x - 3, y - 3, 6, 6);
+        }
+        const tag = tags[i];
+        tag.style.left = `${x}px`; tag.style.top = `${y - 22}px`; tag.style.opacity = vis ? Math.min(1, 0.3 + z * 1.5) : 0;
+      });
+
+      if (!still) requestAnimationFrame(draw);
+    };
+    requestAnimationFrame(draw);
+  })();
 </script>
 </body>
 </html>

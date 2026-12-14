@@ -13,13 +13,14 @@
  *
  * `tapetum` with no arguments in a terminal opens this. Keys run the tapetum
  * commands, their output going to the logs:
- *   u up · s stop · d down (asks y/N) · L login · i sign the agent in · r reconnect docent
+ *   u up · s stop · d down (asks y/N) · L login (the code and link in a panel,
+ *   right here; Esc cancels) · i sign the agent in · r reconnect docent
  *   p pick the GPU plan for up (↑/↓ or j/k, Enter, Esc) · q quit
  */
-import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { api, getSandbox, healthy } from "./cloud.js";
+import { api, deviceLogin, getSandbox, healthy, type DeviceCode } from "./cloud.js";
 import { newLines, readable } from "./loglines.js";
 
 const PORT = Number(process.env.TAPETUM_AGENT_PORT ?? 38540);
@@ -246,6 +247,46 @@ async function loadPlans(): Promise<void> {
   }
 }
 let running: { name: string; child: ChildProcess } | undefined;
+/** A sign-in in progress (L): its code, once the API gives one. */
+type Login = { code?: DeviceCode; abort: AbortController };
+let login: Login | undefined;
+
+/** Sign in with a code, inside the dashboard: a panel shows the link and code. */
+async function startLogin(): Promise<void> {
+  if (login) return;
+  const abort = new AbortController();
+  const me: Login = { abort };
+  login = me;
+  log("[tapetum] ▶ signing in with your smartloop account");
+  render();
+  try {
+    const email = await deviceLogin((code) => {
+      me.code = code;
+      log(`[tapetum] open ${code.url} and confirm the code ${code.user_code}`);
+      render();
+    }, abort.signal);
+    if (login !== me) return; // cancelled meanwhile
+    log(`[tapetum] ✔ signed in${email ? ` as ${email}` : ""}`);
+    flash = "signed in";
+    signedOut = false;
+    sandbox.status = "checking…";
+  } catch (e) {
+    if (abort.signal.aborted || login !== me) return;
+    log(`[tapetum] ✘ sign-in failed: ${e instanceof Error ? e.message : String(e)} (L tries again)`);
+  } finally {
+    if (login === me) login = undefined;
+  }
+  await sampleSandbox();
+  render();
+}
+
+function cancelLogin(): void {
+  if (!login) return;
+  login.abort.abort();
+  login = undefined;
+  log("[tapetum] sign-in cancelled");
+  flash = "sign-in cancelled";
+}
 let confirming = false;
 let flash = "";
 
@@ -290,6 +331,12 @@ function onKey(k: string): void {
   flash = "";
   if (splash?.result && k === "\x1b") { splash = undefined; render(); return; }
   if (picker) { onPickerKey(k); render(); return; }
+  if (login) {
+    if (k === "\x1b" || k === "q" || k === "L") cancelLogin();
+    else if (k === "\x03") process.exit(0);
+    render();
+    return;
+  }
   if (!confirming && onLogKey(k)) { render(); return; }
   if (confirming) {
     confirming = false;
@@ -304,17 +351,10 @@ function onKey(k: string): void {
     case "Q": running?.child.kill(); process.exit(0);
     case "u": runCommand("up"); break;
     case "s": runCommand("stop"); break;
-    case "L": {
-      // Sign-ins prompt and open a browser: hand the real terminal over.
+    case "L":
       if (running) { flash = `'${running.name}' is still running`; return; }
-      process.stdout.write("\x1b[?25h\x1b[?1049l");
-      process.stdin.setRawMode?.(false);
-      const r = spawnSync("bash", [TAPETUM, "login"], { cwd: HOME_DIR, stdio: "inherit" });
-      process.stdin.setRawMode?.(true);
-      process.stdout.write("\x1b[?1049h\x1b[?25l");
-      log(`[tapetum] ${r.status === 0 ? "✔ login done" : `✘ login failed (exit ${r.status})`}`);
+      void startLogin();
       break;
-    }
     case "i": void signAgentIn(); break;
     case "r": runCommand("connect"); break;
     case "d":
@@ -503,6 +543,27 @@ function renderSteps(out: string[], W: number): void {
   out.push(dim("─".repeat(W)));
 }
 
+function renderLogin(out: string[], W: number): void {
+  const code = login!.code;
+  const spin = SPIN[Math.floor(Date.now() / 100) % SPIN.length];
+  out.push("");
+  out.push("  " + bold("Sign in with your smartloop account"));
+  out.push("");
+  if (!code) {
+    out.push("  " + c(33, spin) + " " + dim("asking api.smartloop.ai for a code…"));
+    return;
+  }
+  out.push("  1. Open " + c(36, code.url.slice(0, Math.max(10, W - 12))));
+  out.push(dim("     (a browser should have opened it; any device works)"));
+  out.push("");
+  out.push("  2. Confirm the code");
+  out.push("");
+  out.push("       " + c(7, bold(`  ${code.user_code}  `)));
+  out.push("");
+  const left = Math.max(0, Math.round((code.expires_at - Date.now()) / 1000));
+  out.push("  " + c(33, spin) + " " + dim(`waiting for the confirmation · expires in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`));
+}
+
 function renderPicker(out: string[], W: number): void {
   out.push("");
   out.push("  " + bold("GPU plan for the next up") + dim("   ↑/↓ or j/k move · Enter pick · 1-9 quick pick · Esc cancel"));
@@ -565,7 +626,9 @@ function render(): void {
     });
   }
   out.push(dim("─".repeat(W)));
-  if (picker) {
+  if (login) {
+    renderLogin(out, W);
+  } else if (picker) {
     renderPicker(out, W);
   } else {
     // An up in progress shows its steps above the logs, on the same screen.
@@ -579,7 +642,9 @@ function render(): void {
     out.push(...shown.slice(-rows));
     if (wait) out.push(" " + c(33, SPIN[Math.floor(Date.now() / 100) % SPIN.length]) + " " + dim(wait));
   }
-  const footer = picker
+  const footer = login
+    ? c(46, c(30, " signing in: confirm the code in your browser · Esc cancel "))
+    : picker
     ? c(46, c(30, " pick a GPU plan: ↑/↓ Enter · Esc cancel "))
     : confirming
     ? c(41, " Delete your agent sandbox, the GPU box and its disk? y/N ")
@@ -620,5 +685,5 @@ setTimeout(() => {
 const runArg = process.argv.indexOf("--run");
 if (runArg > 0 && process.argv[runArg + 1]) runCommand(process.argv[runArg + 1]);
 // The steps' spinner wants faster frames than the 1 s data tick.
-setInterval(() => { if ((splash && !splash.result) || preparingLogs()) render(); }, 120);
+setInterval(() => { if ((splash && !splash.result) || preparingLogs() || login) render(); }, 120);
 render();

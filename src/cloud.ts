@@ -134,13 +134,23 @@ function openBrowser(url: string): void {
   }
 }
 
+/** A sign-in's code and the page to confirm it on. */
+export interface DeviceCode {
+  url: string;
+  user_code: string;
+  expires_at: number;
+}
+
 // Sign in with a code (RFC 8628), as Docent's /login does: show the code and
 // the page to confirm it on (from any device), then collect the tokens.
-async function login(): Promise<void> {
+// `onCode` shows them (the CLI prints, the dashboard draws a panel); `signal`
+// cancels the wait. Resolves to the account's email, when the API gives it.
+export async function deviceLogin(onCode: (c: DeviceCode) => void, signal?: AbortSignal): Promise<string | undefined> {
   const res = await fetch(`${API}/v1/auth/device/code`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ client_id: CLIENT_ID }),
+    signal,
   });
   if (!res.ok) throw new Error(`could not start sign-in: ${await errorText(res)}`);
   const started = (await res.json()) as {
@@ -152,24 +162,25 @@ async function login(): Promise<void> {
     interval?: number;
   };
   const url = started.verification_uri_complete ?? started.verification_uri;
-  console.log(`To sign in, open ${url} and confirm the code ${started.user_code}`);
+  const deadline = Date.now() + ((started.expires_in ?? 600) + 10) * 1000;
+  onCode({ url, user_code: started.user_code, expires_at: deadline - 10_000 });
   openBrowser(url);
 
   let interval = (started.interval ?? 5) * 1000;
-  const deadline = Date.now() + ((started.expires_in ?? 600) + 10) * 1000;
   while (Date.now() < deadline) {
     await sleep(interval);
+    signal?.throwIfAborted();
     const r = await fetch(`${API}/v1/auth/device/token`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ grant_type: DEVICE_GRANT, device_code: started.device_code, client_id: CLIENT_ID }),
+      signal,
     });
     const body = (await r.json().catch(() => ({}))) as Partial<Auth> & { error?: string; error_description?: string };
     if (r.ok && body.access_token && body.refresh_token) {
       save(AUTH_FILE, { access_token: body.access_token, refresh_token: body.refresh_token });
       const me = await api<{ email?: string }>("GET", "/v1/users/me").catch(() => ({ email: undefined }));
-      console.log(`Signed in${me.email ? ` as ${me.email}` : ""}.`);
-      return;
+      return me.email;
     }
     if (body.error === "authorization_pending") continue;
     if (body.error === "slow_down") {
@@ -179,6 +190,11 @@ async function login(): Promise<void> {
     throw new Error(`sign-in failed: ${body.error_description ?? body.error ?? `HTTP ${r.status}`}`);
   }
   throw new Error("timed out waiting for the code to be confirmed");
+}
+
+async function login(): Promise<void> {
+  const email = await deviceLogin((c) => console.log(`To sign in, open ${c.url} and confirm the code ${c.user_code}`));
+  console.log(`Signed in${email ? ` as ${email}` : ""}.`);
 }
 
 export async function getSandbox(): Promise<{ sandbox: Sandbox; box: { status: string; plan: string; ip: string | null } | null } | null> {

@@ -185,7 +185,7 @@ export async function getSandbox(): Promise<{ sandbox: Sandbox; box: { status: s
 }
 
 async function up(): Promise<void> {
-  const log = new BootLog();
+  const log = new BootLog(process.stdout, Date.now, process.env, "40min");
   try {
     let cur = await getSandbox();
     if (!cur || cur.sandbox.status === "failed") {

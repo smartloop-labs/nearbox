@@ -13,7 +13,7 @@
  *
  * `tapetum` with no arguments in a terminal opens this. Keys run the tapetum
  * commands, their output going to the logs:
- *   u up · s stop · d down (asks y/N) · L login · r reconnect docent
+ *   u up · s stop · d down (asks y/N) · L login · i sign the agent in · r reconnect docent
  *   p pick the GPU plan for up (↑/↓ or j/k, Enter, Esc) · q quit
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
@@ -76,10 +76,37 @@ async function sampleSandbox(): Promise<void> {
     if (nextBox.status !== box.status && nextBox.status !== "-") log(`[box] ${nextBox.plan} ${nextBox.status}`);
     sandbox = next;
     box = nextBox;
+    if (sandbox.status === "running" && signedInFor !== sandbox.id) void signAgentIn();
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     if (/sign in|login|401/i.test(msg)) { signedOut = true; sandbox.status = "signed out"; }
     else sandbox.status = "unreachable";
+  }
+}
+
+/** The sandbox whose agent was signed in (or tried) by this dashboard. */
+let signedInFor = "";
+let signingIn = false;
+
+/**
+ * Sign the sandbox's agent in to smartloop (web search needs it): the API
+ * gives it a token of yours, inside the sandbox. Done once per sandbox when
+ * it's first seen running, and again with [i].
+ */
+async function signAgentIn(): Promise<void> {
+  if (signingIn) return;
+  if (sandbox.status !== "running") { flash = `the sandbox is ${sandbox.status}: sign-in waits for it to run`; return; }
+  signingIn = true;
+  signedInFor = sandbox.id;
+  log("[sandbox] signing your agent in to smartloop (for web search)");
+  try {
+    await api("POST", "/v1/sandbox/sign-in");
+    log("[sandbox] ✔ agent signed in: web search is on");
+  } catch (e) {
+    log(`[sandbox] ✘ agent sign-in failed: ${e instanceof Error ? e.message : String(e)} ([i] tries again)`);
+  } finally {
+    signingIn = false;
+    render();
   }
 }
 
@@ -99,8 +126,12 @@ let telemetryNote = "";
 let telemetryBusy = false;
 
 
+/** No telemetry asked before this time: set by a rate limit (429). */
+let telemetryPausedUntil = 0;
+
 async function sampleTelemetry(): Promise<void> {
   if (telemetryBusy || !["running", "pending"].includes(sandbox.status)) return;
+  if (Date.now() < telemetryPausedUntil) return;
   telemetryBusy = true;
   try {
     const t = await api<Telemetry>("GET", `/v1/sandbox/telemetry?lines=${logLines}`);
@@ -121,6 +152,11 @@ async function sampleTelemetry(): Promise<void> {
     }
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
+    // Rate limited (another dashboard, say): wait out the window, quietly.
+    if ((e as { status?: number }).status === 429 || /rate limit/i.test(msg)) {
+      telemetryPausedUntil = Date.now() + 10_000;
+      return;
+    }
     if (msg !== telemetryNote) { telemetryNote = msg; log(`[tapetum] telemetry: ${msg}`); }
   } finally {
     telemetryBusy = false;
@@ -279,6 +315,7 @@ function onKey(k: string): void {
       log(`[tapetum] ${r.status === 0 ? "✔ login done" : `✘ login failed (exit ${r.status})`}`);
       break;
     }
+    case "i": void signAgentIn(); break;
     case "r": runCommand("connect"); break;
     case "d":
       if (running) { flash = `'${running.name}' is still running`; return; }
@@ -492,7 +529,7 @@ function renderPicker(out: string[], W: number): void {
  */
 function shortcutBar(W: number): string {
   const BG = "\x1b[48;5;236m", KEY = "\x1b[1;36m", OFF = "\x1b[22;39m";
-  const keys: [string, string][] = [["u", "up"], ["s", "stop"], ["d", "down"], ["L", "login"], ["r", "reconnect"],
+  const keys: [string, string][] = [["u", "up"], ["s", "stop"], ["d", "down"], ["L", "login"], ["i", "agent sign-in"], ["r", "reconnect"],
     ["p", `gpu: ${plan}`], ["↑↓", "scroll"], ["q", "quit"]];
   let left = "", len = 0;
   for (const [k, label] of keys) {
@@ -571,7 +608,8 @@ const tick = async () => { await sampleSandbox(); await sampleProxy(); render();
 void tick();
 setInterval(() => void tick(), 3_000);
 // The API allows 5 telemetry reads per 10 s per account.
-setInterval(() => void sampleTelemetry().then(render), 2_500);
+// 3 s: 3-4 asks per 10 s, under the API's 5, with room for a second one.
+setInterval(() => void sampleTelemetry().then(render), 3_000);
 setInterval(render, 1_000);
 process.stdout.on("resize", render);
 setTimeout(() => {

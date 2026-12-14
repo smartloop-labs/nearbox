@@ -1,23 +1,23 @@
 #!/usr/bin/env bash
 # tapetum-docent-shim
 # Installed as ~/.local/bin/docent by `tapetum up`; removed by `tapetum down`.
-# Runs the real Docent against the agent on the gpushed GPU box, reopening
-# the tunnel (and starting a stopped box) when it's down.
+# Runs the real Docent against your cloud agent (tapetum's local proxy on
+# TAPETUM_AGENT_PORT), reconnecting the proxy when it isn't running.
 set -euo pipefail
-ENV_FILE="$HOME/.config/tapetum/luxor.env"
+ENV_FILE="$HOME/.config/tapetum/docent.env"
 # shellcheck disable=SC1090
 . "$ENV_FILE"
 
-# TAPETUM_LOCAL=1 docent, or an explicit SMARTLOOP_API_URL, bypasses the box.
+# TAPETUM_LOCAL=1 docent, or an explicit SMARTLOOP_API_URL, bypasses the cloud.
 if [ "${TAPETUM_LOCAL:-}" = 1 ] || [ -n "${SMARTLOOP_API_URL:-}" ]; then
   exec "$REAL_DOCENT" "$@"
 fi
 
 PORT="${TAPETUM_AGENT_PORT:-38540}"
 if ! curl -sf --max-time 3 "http://127.0.0.1:$PORT/health" >/dev/null; then
-  echo "tapetum: connecting to the GPU box (starts it if stopped; can take a minute)..." >&2
-  if ! (cd "$TAPETUM_DIR" && npx --no-install tsx src/forward.ts --detach) >&2; then
-    echo "tapetum: couldn't reach the GPU box. 'tapetum diag' to inspect, or TAPETUM_LOCAL=1 docent." >&2
+  echo "tapetum: connecting to your cloud agent..." >&2
+  if ! (cd "$TAPETUM_DIR" && npx --no-install tsx src/cloud.ts proxy --detach) >&2; then
+    echo "tapetum: couldn't reach your cloud agent. 'tapetum up' to start it, or TAPETUM_LOCAL=1 docent." >&2
     exit 1
   fi
 fi

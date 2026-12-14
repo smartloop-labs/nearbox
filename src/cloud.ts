@@ -1,0 +1,332 @@
+/**
+ * tapetum's managed cloud: your smartloop account runs the agent in a cloud
+ * sandbox next to a GPU box, billed to your smartloop credits. This device
+ * needs only Docent: no Luxor or gpushed tools, keys or logins.
+ *
+ *   tapetum login    sign in with a code, as Docent's /login does
+ *   tapetum up       create (or wake) the sandbox and its GPU box, then
+ *                    serve it on localhost:38540 for Docent
+ *   tapetum status   what's running
+ *   tapetum stop     pause the sandbox (the GPU box stops when idle)
+ *   tapetum down     end the sandbox and its GPU box
+ *
+ * Usage: tsx src/cloud.ts <login|logout|up|status|stop|down|proxy [--detach]>
+ */
+import { spawn } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import http from "node:http";
+import https from "node:https";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+
+const API = (process.env.TAPETUM_API ?? "https://api.smartloop.ai").replace(/\/+$/, "");
+const STATE = process.env.TAPETUM_STATE_DIR ?? join(homedir(), ".config", "tapetum");
+const AUTH_FILE = join(STATE, "auth.json");
+const CLOUD_FILE = join(STATE, "cloud.json");
+const PORT = Number(process.env.TAPETUM_AGENT_PORT ?? 38540);
+const CLIENT_ID = "tapetum";
+const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
+
+interface Auth {
+  access_token: string;
+  refresh_token: string;
+}
+export interface Cloud {
+  preview_url: string;
+  agent_token: string;
+}
+interface Sandbox {
+  id: string;
+  status: string;
+  plan?: string;
+  preview_url: string | null;
+  agent_token?: string;
+  progress: string | null;
+  error: string | null;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+function save(file: string, data: unknown): void {
+  mkdirSync(STATE, { recursive: true, mode: 0o700 });
+  writeFileSync(file, JSON.stringify(data, null, 2), { mode: 0o600 });
+  chmodSync(file, 0o600);
+}
+
+function load<T>(file: string): T | null {
+  try {
+    return JSON.parse(readFileSync(file, "utf8")) as T;
+  } catch {
+    return null;
+  }
+}
+
+class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function errorText(res: Response): Promise<string> {
+  const text = await res.text().catch(() => "");
+  try {
+    const j = JSON.parse(text);
+    return j.detail ?? j.error_description ?? j.error ?? text;
+  } catch {
+    return text || `HTTP ${res.status}`;
+  }
+}
+
+// A signed-in call; a stale access token is refreshed once and retried.
+async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
+  let auth = load<Auth>(AUTH_FILE);
+  if (!auth) throw new ApiError(401, "not signed in; run: tapetum login");
+  const call = (a: Auth) =>
+    fetch(`${API}${path}`, {
+      method,
+      headers: {
+        authorization: `Bearer ${a.access_token}`,
+        accept: "application/json",
+        ...(body === undefined ? {} : { "content-type": "application/json" }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  let res = await call(auth);
+  if (res.status === 401) {
+    const r = await fetch(`${API}/v1/auth/jwt/refresh`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ refresh_token: auth.refresh_token }),
+    });
+    if (!r.ok) throw new ApiError(401, "your sign-in has expired; run: tapetum login");
+    auth = (await r.json()) as Auth;
+    save(AUTH_FILE, auth);
+    res = await call(auth);
+  }
+  if (!res.ok) throw new ApiError(res.status, await errorText(res));
+  return (await res.json()) as T;
+}
+
+function openBrowser(url: string): void {
+  const cmd = process.platform === "darwin" ? "open" : process.platform === "win32" ? "explorer" : "xdg-open";
+  try {
+    spawn(cmd, [url], { stdio: "ignore", detached: true }).unref();
+  } catch {
+    // no browser here: the printed link is enough
+  }
+}
+
+// Sign in with a code (RFC 8628), as Docent's /login does: show the code and
+// the page to confirm it on (from any device), then collect the tokens.
+async function login(): Promise<void> {
+  const res = await fetch(`${API}/v1/auth/device/code`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ client_id: CLIENT_ID }),
+  });
+  if (!res.ok) throw new Error(`could not start sign-in: ${await errorText(res)}`);
+  const started = (await res.json()) as {
+    device_code: string;
+    user_code: string;
+    verification_uri: string;
+    verification_uri_complete?: string;
+    expires_in?: number;
+    interval?: number;
+  };
+  const url = started.verification_uri_complete ?? started.verification_uri;
+  console.log(`To sign in, open ${url} and confirm the code ${started.user_code}`);
+  openBrowser(url);
+
+  let interval = (started.interval ?? 5) * 1000;
+  const deadline = Date.now() + ((started.expires_in ?? 600) + 10) * 1000;
+  while (Date.now() < deadline) {
+    await sleep(interval);
+    const r = await fetch(`${API}/v1/auth/device/token`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ grant_type: DEVICE_GRANT, device_code: started.device_code, client_id: CLIENT_ID }),
+    });
+    const body = (await r.json().catch(() => ({}))) as Partial<Auth> & { error?: string; error_description?: string };
+    if (r.ok && body.access_token && body.refresh_token) {
+      save(AUTH_FILE, { access_token: body.access_token, refresh_token: body.refresh_token });
+      const me = await api<{ email?: string }>("GET", "/v1/users/me").catch(() => ({ email: undefined }));
+      console.log(`Signed in${me.email ? ` as ${me.email}` : ""}.`);
+      return;
+    }
+    if (body.error === "authorization_pending") continue;
+    if (body.error === "slow_down") {
+      interval += 5000;
+      continue;
+    }
+    throw new Error(`sign-in failed: ${body.error_description ?? body.error ?? `HTTP ${r.status}`}`);
+  }
+  throw new Error("timed out waiting for the code to be confirmed");
+}
+
+async function getSandbox(): Promise<{ sandbox: Sandbox; box: { status: string; plan: string; ip: string | null } | null } | null> {
+  try {
+    const r = await api<{ sandbox: Sandbox | null; box: { status: string; plan: string; ip: string | null } | null }>("GET", "/v1/sandbox");
+    return r.sandbox ? { sandbox: r.sandbox, box: r.box ?? null } : null;
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) return null;
+    throw e;
+  }
+}
+
+async function up(): Promise<void> {
+  let cur = await getSandbox();
+  if (!cur || cur.sandbox.status === "failed") {
+    const plan = process.env.TAPETUM_PLAN;
+    console.log("==> Creating your agent sandbox and GPU box");
+    await api("POST", "/v1/sandbox", plan ? { plan } : {});
+  } else if (cur.sandbox.status === "paused") {
+    console.log("==> Waking your agent sandbox");
+    await api("POST", "/v1/sandbox/resume", {});
+  }
+
+  // Setup reports each step; a new box takes a few minutes.
+  let last = "";
+  const deadline = Date.now() + 40 * 60 * 1000;
+  for (;;) {
+    cur = await getSandbox();
+    if (!cur) throw new Error("the sandbox disappeared while starting");
+    const sb = cur.sandbox;
+    const line = sb.progress ?? sb.status;
+    if (line !== last) {
+      console.log(`    ${line}${cur.box ? `   (GPU box: ${cur.box.status})` : ""}`);
+      last = line;
+    }
+    if (sb.status === "running" && sb.preview_url && sb.agent_token) {
+      save(CLOUD_FILE, { preview_url: sb.preview_url, agent_token: sb.agent_token } satisfies Cloud);
+      break;
+    }
+    if (sb.status === "failed") throw new Error(`setup failed: ${sb.error ?? "unknown error"}`);
+    if (Date.now() > deadline) throw new Error("timed out waiting for the sandbox; see: tapetum status");
+    await sleep(5000);
+  }
+  await startProxy();
+  console.log(`==> Your agent is up on http://localhost:${PORT}`);
+}
+
+async function healthy(): Promise<boolean> {
+  try {
+    const r = await fetch(`http://127.0.0.1:${PORT}/health`, { signal: AbortSignal.timeout(5000) });
+    return r.ok;
+  } catch {
+    return false;
+  }
+}
+
+// The local end Docent talks to: every request goes to the sandbox's preview
+// URL with the agent token (replacing any Authorization Docent sent), and the
+// answer streams back as it comes (SSE).
+export function createProxy(cloud: Cloud): http.Server {
+  const target = new URL(cloud.preview_url);
+  const client = target.protocol === "http:" ? http : https;
+  const base = target.pathname.replace(/\/$/, "");
+  return http.createServer((req, res) => {
+    const headers: http.OutgoingHttpHeaders = { ...req.headers, host: target.host, authorization: `Bearer ${cloud.agent_token}` };
+    const upstream = client.request(
+      { hostname: target.hostname, port: target.port || undefined, method: req.method, path: base + (req.url ?? "/"), headers },
+      (r) => {
+        res.writeHead(r.statusCode ?? 502, r.headers);
+        r.pipe(res);
+      },
+    );
+    upstream.on("error", (e) => {
+      if (!res.headersSent) res.writeHead(502, { "content-type": "application/json" });
+      res.end(JSON.stringify({ detail: `tapetum: can't reach your sandbox (${e.message}); try: tapetum up` }));
+    });
+    req.pipe(upstream);
+  });
+}
+
+function serveProxy(cloud: Cloud): void {
+  createProxy(cloud).listen(PORT, "127.0.0.1", () =>
+    console.log(`tapetum proxy on http://127.0.0.1:${PORT} -> ${new URL(cloud.preview_url).host}`),
+  );
+}
+
+async function startProxy(): Promise<void> {
+  if (await healthy()) return;
+  const child = spawn(process.execPath, [...process.execArgv, process.argv[1], "proxy"], {
+    detached: true,
+    stdio: "ignore",
+    env: process.env,
+  });
+  child.unref();
+  writeFileSync(join(STATE, "proxy.pid"), String(child.pid));
+  for (let i = 0; i < 30; i++) {
+    if (await healthy()) return;
+    await sleep(1000);
+  }
+  throw new Error(`the local proxy on port ${PORT} didn't come up (is something else using the port?)`);
+}
+
+function stopProxy(): void {
+  const f = join(STATE, "proxy.pid");
+  if (!existsSync(f)) return;
+  try {
+    process.kill(Number(readFileSync(f, "utf8")));
+  } catch {
+    // already gone
+  }
+  rmSync(f, { force: true });
+}
+
+async function status(): Promise<void> {
+  const cur = await getSandbox();
+  if (!cur) return console.log("No agent sandbox. Start one with: tapetum up");
+  const sb = cur.sandbox;
+  console.log(`Sandbox ${sb.id}: ${sb.status}${sb.progress ? ` (${sb.progress})` : ""}${sb.error ? ` - ${sb.error}` : ""}`);
+  if (cur.box) console.log(`GPU box (${cur.box.plan}): ${cur.box.status}`);
+  console.log(`Local agent: ${(await healthy()) ? `http://localhost:${PORT}` : "not connected (tapetum up)"}`);
+}
+
+async function main(): Promise<void> {
+  const [cmd, ...args] = process.argv.slice(2);
+  switch (cmd) {
+    case "login":
+      return login();
+    case "logout":
+      rmSync(AUTH_FILE, { force: true });
+      return console.log("Signed out.");
+    case "up":
+      return up();
+    case "status":
+      return status();
+    case "stop":
+      stopProxy();
+      await api("POST", "/v1/sandbox/pause", {});
+      return console.log("Paused. Wake it with: tapetum up");
+    case "down":
+      stopProxy();
+      rmSync(CLOUD_FILE, { force: true });
+      try {
+        await api("DELETE", "/v1/sandbox");
+      } catch (e) {
+        if (!(e instanceof ApiError && e.status === 404)) throw e;
+      }
+      return console.log("Your agent sandbox and its GPU box are being removed.");
+    case "proxy": {
+      const cloud = load<Cloud>(CLOUD_FILE);
+      if (!cloud) throw new Error("no sandbox to connect to; run: tapetum up");
+      if (args.includes("--detach")) return startProxy();
+      return serveProxy(cloud);
+    }
+    default:
+      console.error("Usage: tsx src/cloud.ts <login|logout|up|status|stop|down|proxy [--detach]>");
+      process.exit(2);
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((e) => {
+    console.error(`tapetum: ${e instanceof Error ? e.message : e}`);
+    process.exit(1);
+  });
+}

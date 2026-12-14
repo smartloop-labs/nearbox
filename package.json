@@ -1,30 +1,18 @@
 {
   "name": "tapetum",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "type": "module",
-  "description": "Run Docent's agent on a gpushed GPU box behind a Luxor sandbox, and use it from your machine as if it were local",
+  "description": "Local AI, without the hardware: Docent on your machine, its agent in a cloud sandbox next to a GPU box, run and billed by your smartloop account",
   "scripts": {
     "login": "bash bin/tapetum login",
     "up": "bash bin/tapetum up",
     "down": "bash bin/tapetum down",
-    "deploy": "tsx src/deploy.ts",
-    "gpu": "tsx src/gpu.ts",
-    "pause": "tsx src/lifecycle.ts pause",
-    "resume": "tsx src/lifecycle.ts resume",
-    "status": "tsx src/lifecycle.ts status",
-    "diag": "tsx src/diag.ts",
-    "forward": "tsx src/forward.ts",
-    "teardown": "tsx src/teardown.ts",
-    "smoke": "tsx src/smoke.ts",
-    "agent": "bash scripts/agent.sh",
-    "test": "tsx --test src/lib/*.test.ts",
-    "typecheck": "tsc --noEmit",
-    "agent-setup": "tsx src/agent-setup.ts",
-    "top": "bash bin/tapetum top"
+    "status": "bash bin/tapetum status",
+    "test": "tsx --test src/*.test.ts",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@luxorai/sandbox": "^1.12.0",
     "tsx": "^4.19.0"
   },
   "devDependencies": {

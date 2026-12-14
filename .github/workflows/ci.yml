@@ -1,6 +1,3 @@
-# To run on Luxor Runners instead, connect this repo in the Luxor console
-# (https://luxor.ai/docs/runners/quickstart) and set runs-on to
-# luxor-ubuntu-small-2c-4g.
 name: CI
 
 on:
@@ -19,5 +16,5 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
-      - run: bash -n bin/tapetum bin/docent-shim scripts/*.sh
+      - run: bash -n bin/tapetum bin/docent-shim
       - run: npm test

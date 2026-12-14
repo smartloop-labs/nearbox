@@ -37,7 +37,7 @@ export interface Cloud {
   preview_url: string;
   agent_token: string;
 }
-interface Sandbox {
+export interface Sandbox {
   id: string;
   status: string;
   plan?: string;
@@ -89,7 +89,7 @@ async function errorText(res: Response): Promise<string> {
 }
 
 // A signed-in call; a stale access token is refreshed once and retried.
-async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
+export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
   let auth = load<Auth>(AUTH_FILE);
   if (!auth) throw new ApiError(401, "not signed in; run: tapetum login");
   const call = (a: Auth) =>
@@ -174,7 +174,7 @@ async function login(): Promise<void> {
   throw new Error("timed out waiting for the code to be confirmed");
 }
 
-async function getSandbox(): Promise<{ sandbox: Sandbox; box: { status: string; plan: string; ip: string | null } | null } | null> {
+export async function getSandbox(): Promise<{ sandbox: Sandbox; box: { status: string; plan: string; ip: string | null } | null } | null> {
   try {
     const r = await api<{ sandbox: Sandbox | null; box: { status: string; plan: string; ip: string | null } | null }>("GET", "/v1/sandbox");
     return r.sandbox ? { sandbox: r.sandbox, box: r.box ?? null } : null;
@@ -246,7 +246,7 @@ async function probe(): Promise<{ status: number; detail: string } | null> {
   }
 }
 
-async function healthy(): Promise<boolean> {
+export async function healthy(): Promise<boolean> {
   return (await probe())?.status === 200;
 }
 

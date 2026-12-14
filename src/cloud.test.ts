@@ -62,3 +62,25 @@ test("an unreachable sandbox answers 502 with a hint", async () => {
   assert.match(((await res.json()) as { detail: string }).detail, /tapetum up/);
   res.close();
 });
+
+test("the proxy names itself and its sandbox on its own path, without forwarding", async () => {
+  const proxy = createProxy({ preview_url: "https://38540-abc.example.test", agent_token: "slpsb_x" });
+  await new Promise<void>((r) => proxy.listen(0, "127.0.0.1", r));
+  const { port } = proxy.address() as import("node:net").AddressInfo;
+  try {
+    const r = await fetch(`http://127.0.0.1:${port}/__tapetum/proxy`);
+    assert.equal(r.status, 200);
+    assert.deepEqual(await r.json(), { pid: process.pid, target: "38540-abc.example.test" });
+  } finally {
+    proxy.close();
+  }
+});
+
+test("only tapetum's proxies and the local agent are stopped to free the port", async () => {
+  const { replaceable } = await import("./cloud.js");
+  assert.ok(replaceable("/usr/bin/node --require /x/tsx/preflight.cjs /home/u/warp/src/cloud.ts proxy"));
+  assert.ok(replaceable("/home/u/.cargo/bin/docent agent start"));
+  assert.ok(replaceable("/home/u/.smartloop/1.2.56/slp agent start --port 38540"));
+  assert.ok(!replaceable("python3 -m http.server 38540"));
+  assert.ok(!replaceable("/usr/sbin/nginx -g daemon off;"));
+});

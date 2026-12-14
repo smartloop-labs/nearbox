@@ -12,7 +12,7 @@
  *
  * Usage: tsx src/cloud.ts <login|logout|up|status|stop|down|proxy [--detach]>
  */
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import https from "node:https";
@@ -49,6 +49,9 @@ interface Sandbox {
 
 /** An error already shown to the user (as a [FAILED] line). */
 class Reported extends Error {}
+
+/** The proxy's own path: its pid and the sandbox it serves. */
+const WHOAMI = "/__tapetum/proxy";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -255,6 +258,11 @@ export function createProxy(cloud: Cloud): http.Server {
   const client = target.protocol === "http:" ? http : https;
   const base = target.pathname.replace(/\/$/, "");
   return http.createServer((req, res) => {
+    // Which proxy this is, so tapetum can replace one serving an old sandbox.
+    if (req.url === WHOAMI) {
+      res.writeHead(200, { "content-type": "application/json" });
+      return res.end(JSON.stringify({ pid: process.pid, target: target.host }));
+    }
     const headers: http.OutgoingHttpHeaders = { ...req.headers, host: target.host, authorization: `Bearer ${cloud.agent_token}` };
     const upstream = client.request(
       { hostname: target.hostname, port: target.port || undefined, method: req.method, path: base + (req.url ?? "/"), headers },
@@ -272,20 +280,39 @@ export function createProxy(cloud: Cloud): http.Server {
 }
 
 function serveProxy(cloud: Cloud): void {
-  createProxy(cloud).listen(PORT, "127.0.0.1", () =>
-    console.log(`tapetum proxy on http://127.0.0.1:${PORT} -> ${new URL(cloud.preview_url).host}`),
-  );
+  createProxy(cloud).listen(PORT, "127.0.0.1", () => {
+    // Written once listening: a proxy that couldn't take the port leaves no pid.
+    writeFileSync(join(STATE, "proxy.pid"), String(process.pid));
+    console.log(`tapetum proxy on http://127.0.0.1:${PORT} -> ${new URL(cloud.preview_url).host}`);
+  });
+}
+
+/** The tapetum proxy listening on the port, if any. */
+async function runningProxy(): Promise<{ pid: number; target: string } | null> {
+  try {
+    const r = await fetch(`http://127.0.0.1:${PORT}${WHOAMI}`, { signal: AbortSignal.timeout(3000) });
+    if (!r.ok) return null;
+    const j = (await r.json()) as { pid?: unknown; target?: unknown };
+    return typeof j.pid === "number" && typeof j.target === "string" ? { pid: j.pid, target: j.target } : null;
+  } catch {
+    return null;
+  }
 }
 
 async function startProxy(): Promise<void> {
-  if (await healthy()) return;
+  const cloud = load<Cloud>(CLOUD_FILE);
+  const running = await runningProxy();
+  if (running && cloud && running.target === new URL(cloud.preview_url).host && (await healthy())) return;
+  // One serving another (older) sandbox, or a broken one: replace it,
+  // and whatever else of tapetum's or the local agent holds the port.
+  await stopProxy();
+  await freePort();
   const child = spawn(process.execPath, [...process.execArgv, process.argv[1], "proxy"], {
     detached: true,
     stdio: "ignore",
     env: process.env,
   });
   child.unref();
-  writeFileSync(join(STATE, "proxy.pid"), String(child.pid));
   let last: Awaited<ReturnType<typeof probe>> = null;
   for (let i = 0; i < 30; i++) {
     last = await probe();
@@ -296,15 +323,69 @@ async function startProxy(): Promise<void> {
   throw new Error(`the local proxy on port ${PORT} didn't start (is something else using the port?)`);
 }
 
-function stopProxy(): void {
-  const f = join(STATE, "proxy.pid");
-  if (!existsSync(f)) return;
+/** The pids listening on a TCP port on this machine (lsof, else ss). */
+function listeners(port: number): number[] {
+  const run = (cmd: string, args: string[]) => {
+    try {
+      return execFileSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    } catch (e) {
+      return (e as { stdout?: string }).stdout ?? "";
+    }
+  };
+  let out = run("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-t"]);
+  if (!out.trim()) out = [...run("ss", ["-ltnpH", `sport = :${port}`]).matchAll(/pid=(\d+)/g)].map((m) => m[1]).join("\n");
+  return [...new Set(out.split(/\s+/).filter(Boolean).map(Number))].filter((n) => n > 0 && n !== process.pid);
+}
+
+function commandOf(pid: number): string {
   try {
-    process.kill(Number(readFileSync(f, "utf8")));
+    return execFileSync("ps", ["-o", "args=", "-p", String(pid)], { encoding: "utf8" }).trim();
   } catch {
-    // already gone
+    return "";
+  }
+}
+
+/** Which of tapetum's own (a proxy, any version) or the local agent's (docent, slp) a command line is. */
+export function replaceable(cmd: string): boolean {
+  return /cloud\.ts proxy|tapetum.*proxy/.test(cmd) || /(^|\/)(docent|slp)(\s|$)/.test(cmd);
+}
+
+/**
+ * Free the port for the proxy: stop what holds it when that is a tapetum
+ * proxy (one serving an older sandbox included) or the local agent, which
+ * tapetum stands in for. Anything else is left alone and named.
+ */
+async function freePort(): Promise<void> {
+  for (const pid of listeners(PORT)) {
+    const cmd = commandOf(pid);
+    if (!replaceable(cmd)) {
+      throw new Error(`port ${PORT} is in use by another program (pid ${pid}: ${cmd.slice(0, 120)}); stop it, or set TAPETUM_AGENT_PORT`);
+    }
+    try {
+      process.kill(pid);
+    } catch {
+      // already gone
+    }
+  }
+  for (let i = 0; i < 30 && listeners(PORT).length > 0; i++) await sleep(100);
+}
+
+/** Stop the tapetum proxy: the one answering on the port, and the pid file's. */
+async function stopProxy(): Promise<void> {
+  const pids = new Set<number>();
+  const running = await runningProxy();
+  if (running) pids.add(running.pid);
+  const f = join(STATE, "proxy.pid");
+  if (existsSync(f)) pids.add(Number(readFileSync(f, "utf8")));
+  for (const pid of pids) {
+    try {
+      process.kill(pid);
+    } catch {
+      // already gone
+    }
   }
   rmSync(f, { force: true });
+  for (let i = 0; i < 20 && running && (await runningProxy()); i++) await sleep(100);
 }
 
 async function status(): Promise<void> {
@@ -329,11 +410,11 @@ async function main(): Promise<void> {
     case "status":
       return status();
     case "stop":
-      stopProxy();
+      await stopProxy();
       await api("POST", "/v1/sandbox/pause", {});
       return console.log("Paused. Wake it with: tapetum up");
     case "down":
-      stopProxy();
+      await stopProxy();
       rmSync(CLOUD_FILE, { force: true });
       try {
         await api("DELETE", "/v1/sandbox");

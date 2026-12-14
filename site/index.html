@@ -322,8 +322,8 @@
     };
 
     const draw = (time) => {
-      // swings gently around a view that keeps all three nodes in front
-      const rot = 0.62 + (still ? 0 : 0.2 * Math.sin(time * 0.00012));
+      // turns once every ~45 s; with reduced motion it rests facing the three nodes
+      const rot = 0.62 + (still ? 0 : time * 0.00014);
       ctx.clearRect(0, 0, W, H);
 
       const g = ctx.createRadialGradient(W / 2, H / 2, R * 0.6, W / 2, H / 2, R * 1.35);

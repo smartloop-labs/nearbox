@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>tapetum: your cloud GPU + agent sandbox for writing code</title>
-<meta name="description" content="Docent writes code on an A100 in the cloud, in an agent sandbox that keeps working when your laptop is closed.">
+<meta name="description" content="Local AI, without the hardware: Docent writes code on your own A100 in the cloud, privately, in an agent sandbox that keeps working when your laptop is closed.">
 <link rel="canonical" href="https://tapetum.dev/">
 <meta property="og:url" content="https://tapetum.dev/">
 <meta property="og:title" content="tapetum: your cloud GPU + agent sandbox">
@@ -51,12 +51,13 @@
 
   /* hero */
   .hero { position: relative; display: grid; grid-template-columns: 1.05fr 1fr; align-items: center; gap: 24px; min-height: 640px; padding: 24px 0 64px; }
-  .hero h1 { font-size: clamp(40px, 5.6vw, 68px); line-height: 1.24; letter-spacing: -0.035em; font-weight: 650; margin: 18px 0 22px; }
+  .hero h1 { font-size: clamp(40px, 5.6vw, 68px); line-height: 1.45; letter-spacing: -0.035em; font-weight: 650; margin: 18px 0 22px; }
   .hero h1 span { color: var(--dim); }
   .hero h1 b { font-weight: 650; color: var(--luxor-ink); background: var(--luxor); padding: 0 .16em .04em; border-radius: .16em; box-shadow: 0 0 0 .07em var(--bg), 0 0 0 .1em rgba(255,197,71,.75), 0 0 44px rgba(255,197,71,.22); }
   .hero h1 a { color: inherit; }
   .hero h1 em { font-style: normal; font-family: var(--mono); font-weight: 700; letter-spacing: -0.04em; color: #0c1400; background: var(--gpu); padding: 0 .16em; margin-left: .06em; border-radius: .16em; box-shadow: 0 0 0 .07em var(--bg), 0 0 0 .1em rgba(118,185,0,.75), 0 0 44px rgba(118,185,0,.3); }
   .lede a.u { color: var(--ink); border-bottom: 1px solid var(--line-2); }
+  .lede strong { color: var(--ink); font-weight: 600; }
   .lede { color: var(--dim); font-size: 18px; max-width: 520px; margin: 0 0 34px; }
   .install { display: flex; align-items: center; gap: 14px; max-width: 520px; border: 1px solid var(--line-2); background: rgba(13,15,20,.8); padding: 10px 10px 10px 18px; font: 14px var(--mono); }
   .install .p { color: var(--faint); }
@@ -85,6 +86,18 @@
   h2 { font-size: clamp(28px, 3.4vw, 40px); letter-spacing: -0.025em; line-height: 1.1; margin: 14px 0 16px; font-weight: 620; }
   .sub { color: var(--dim); max-width: 640px; margin: 0 0 44px; font-size: 17px; }
 
+  h2 .soft { color: var(--dim); }
+  .trio { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); }
+  .trio > div { padding: 32px 30px; }
+  .trio > div + div { border-left: 1px solid var(--line); }
+  .trio h3 { margin: 18px 0 10px; font-size: 19px; font-weight: 600; letter-spacing: -0.01em; }
+  .trio p { margin: 0; color: var(--dim); font-size: 15px; }
+  .trio code { color: var(--ink); }
+  .ico { width: 40px; height: 40px; display: grid; place-items: center; border: 1px solid var(--line-2); border-radius: 10px; }
+  .ico svg { width: 20px; height: 20px; fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .trio > div:nth-child(1) .ico { border-color: rgba(118,185,0,.5); } .trio > div:nth-child(1) .ico svg { stroke: var(--gpu); }
+  .trio > div:nth-child(2) .ico { border-color: rgba(143,184,255,.5); } .trio > div:nth-child(2) .ico svg { stroke: var(--cool); }
+  .trio > div:nth-child(3) .ico { border-color: rgba(255,197,71,.5); } .trio > div:nth-child(3) .ico svg { stroke: var(--luxor); }
   .pair { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); }
   .pair > div { padding: 34px; }
   .pair > div + div { border-left: 1px solid var(--line); }
@@ -149,8 +162,8 @@
   @media (max-width: 900px) {
     .hero { grid-template-columns: 1fr; min-height: 0; padding-top: 8px; }
     .globe-wrap { justify-self: center; max-width: 440px; order: -1; margin-bottom: 8px; }
-    .pair, .need { grid-template-columns: 1fr; }
-    .pair > div + div, .need > div + div { border-left: 0; border-top: 1px solid var(--line); }
+    .pair, .need, .trio { grid-template-columns: 1fr; }
+    .pair > div + div, .need > div + div, .trio > div + div { border-left: 0; border-top: 1px solid var(--line); }
     .steps { grid-template-columns: repeat(4, 1fr); }
     .step:nth-child(4) { border-right: 0; }
     .step:nth-child(-n+4) { border-bottom: 1px solid var(--line); }
@@ -172,6 +185,7 @@
   <nav>
     <a class="brand" href="/"><img src="favicon.svg" width="22" height="22" alt="">tapetum</a>
     <div class="links">
+      <a class="hide-sm" href="#local">Local AI</a>
       <a class="hide-sm" href="#how">How it works</a>
       <a class="hide-sm" href="#up">tapetum up</a>
       <a href="https://github.com/smartloop-labs/tapetum">GitHub</a>
@@ -181,8 +195,8 @@
   <header class="hero">
     <div>
       <div class="label"><a class="u" href="https://smartloop.ai/docent/">Docent</a> · on <a class="u" href="https://app.luxor.ai">Luxor</a> + <a class="u" href="https://gpushed.dev">gpushed</a></div>
-      <h1>Your cloud <em>GPU</em><br><span>+</span> <b>agent sandbox</b></h1>
-      <p class="lede"><a class="u" href="https://smartloop.ai/docent/">Docent</a> writes your code on an A100 in the cloud, in an agent sandbox that keeps working when your laptop is closed. Run <code>docent</code> as always; the work happens on the box. One command up, one command down.</p>
+      <h1>Your cloud <em>GPU</em><br><span>+</span> agent <b>sandbox</b></h1>
+      <p class="lede"><strong>Local AI, without the hardware.</strong> <a class="u" href="https://smartloop.ai/docent/">Docent</a> writes your code on your own A100 in the cloud, in an agent sandbox that keeps working when your laptop is closed. Run <code>docent</code> as always; the work happens on the box. One command up, one command down.</p>
       <div class="install">
         <span class="p">$</span><code>brew install smartloop-labs/tap/tapetum</code>
         <button class="copy" type="button" data-copy="brew install smartloop-labs/tap/tapetum">Copy</button>
@@ -199,6 +213,29 @@
       <div class="legend"><span><i class="g"></i>GPU boxes in 6 gpushed regions</span></div>
     </div>
   </header>
+
+  <section id="local">
+    <div class="label">Local AI, simplified</div>
+    <h2>Run local AI without the hardware.<br><span class="soft">Keep it private.</span></h2>
+    <p class="sub">Open models running on a GPU that's yours alone: the privacy of local AI, without buying, cooling or babysitting the hardware.</p>
+    <div class="trio">
+      <div>
+        <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h2M7 14h2M12 10h5M12 14h5"/></svg></div>
+        <h3>No GPU on your desk</h3>
+        <p>Models run on a dedicated A100 in the cloud, not your laptop: no multi-gigabyte model downloads, no drivers, no fans. Your machine only runs the <code>docent</code> UI.</p>
+      </div>
+      <div>
+        <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></div>
+        <h3>Private by design</h3>
+        <p>Your prompts and code go only to your own box, over an encrypted SSH tunnel. Local models need no sign-in and send nothing to a model provider.</p>
+      </div>
+      <div>
+        <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></div>
+        <h3>Yours to delete</h3>
+        <p>Nothing is shared: the box, its disk and the sandbox are yours. <code>tapetum down</code> deletes all three, and only the ones this machine created.</p>
+      </div>
+    </div>
+  </section>
 
   <section id="how">
     <div class="label">How it works</div>
@@ -265,7 +302,7 @@
       <div class="cell"><h3>Plain <code>docent</code>, any terminal</h3><p>tapetum writes Docent's agent file, so every shell uses the box. If the tunnel drops, Docent reopens it and starts the box first.</p></div>
       <div class="cell"><h3>A live dashboard</h3><p>Logs from the agent and tunnel, the steps of <code>up</code>, and small graphs of the box's CPU, GPU, memory and power.</p></div>
       <div class="cell"><h3>Pause or remove</h3><p><code>stop</code> keeps the disk. <code>down</code> deletes everything, and only the sandboxes this machine created.</p></div>
-      <div class="cell"><h3>Local models, no sign-in</h3><p>The agent on the box runs local models without a Smartloop sign-in. Sign in only for cloud features.</p></div>
+      <div class="cell"><h3>Local any time</h3><p><code>DOCENT_LOCAL=1 docent</code> runs Docent on your own machine once, without touching the box.</p></div>
     </div>
   </section>
 

@@ -126,8 +126,12 @@ let telemetryNote = "";
 let telemetryBusy = false;
 
 
+/** No telemetry asked before this time: set by a rate limit (429). */
+let telemetryPausedUntil = 0;
+
 async function sampleTelemetry(): Promise<void> {
   if (telemetryBusy || !["running", "pending"].includes(sandbox.status)) return;
+  if (Date.now() < telemetryPausedUntil) return;
   telemetryBusy = true;
   try {
     const t = await api<Telemetry>("GET", `/v1/sandbox/telemetry?lines=${logLines}`);
@@ -148,6 +152,11 @@ async function sampleTelemetry(): Promise<void> {
     }
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
+    // Rate limited (another dashboard, say): wait out the window, quietly.
+    if ((e as { status?: number }).status === 429 || /rate limit/i.test(msg)) {
+      telemetryPausedUntil = Date.now() + 10_000;
+      return;
+    }
     if (msg !== telemetryNote) { telemetryNote = msg; log(`[tapetum] telemetry: ${msg}`); }
   } finally {
     telemetryBusy = false;
@@ -599,7 +608,8 @@ const tick = async () => { await sampleSandbox(); await sampleProxy(); render();
 void tick();
 setInterval(() => void tick(), 3_000);
 // The API allows 5 telemetry reads per 10 s per account.
-setInterval(() => void sampleTelemetry().then(render), 2_500);
+// 3 s: 3-4 asks per 10 s, under the API's 5, with room for a second one.
+setInterval(() => void sampleTelemetry().then(render), 3_000);
 setInterval(render, 1_000);
 process.stdout.on("resize", render);
 setTimeout(() => {

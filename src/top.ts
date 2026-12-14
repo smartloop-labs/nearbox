@@ -180,10 +180,14 @@ const selectable = (p: Plan) => !/coming soon/i.test(p.status);
 
 async function loadPlans(): Promise<void> {
   try {
-    const r = await api<{ plans?: { name: string; gpu?: string; price_per_hour?: number | string; stopped_per_hour?: number | string; status?: string }[] }>("GET", "/v1/sandbox/plans");
-    const money = (v: unknown) => (v === undefined || v === null || v === "" ? "" : typeof v === "number" ? `$${v.toFixed(2)}` : String(v));
-    const rows = (r.plans ?? []).filter((p) => !/TPU/i.test(p.gpu ?? "")).map((p) => ({
-      name: p.name, gpu: p.gpu ?? "", price: money(p.price_per_hour), stopped: money(p.stopped_per_hour), status: p.status ?? "",
+    const r = await api<{ plans?: { id: string; label?: string; spot?: boolean; hourly_usd?: number; stopped_hourly_usd?: number; status?: string }[] }>("GET", "/v1/sandbox/plans");
+    const money = (v: unknown) => (typeof v === "number" ? `$${v.toFixed(2)}` : "");
+    const rows = (r.plans ?? []).filter((p) => !/TPU/i.test(p.label ?? "")).map((p) => ({
+      name: p.id,
+      gpu: `${(p.label ?? "").replace(/^1x NVIDIA /, "").split(",")[0]}${p.spot ? " (Spot)" : ""}`,
+      price: money(p.hourly_usd),
+      stopped: money(p.stopped_hourly_usd),
+      status: p.status === "available" ? "" : p.status === "elsewhere" ? "other regions" : (p.status ?? ""),
     }));
     if (rows.length) { plans = rows; render(); }
   } catch {
@@ -545,12 +549,13 @@ if (process.stdin.isTTY) {
   process.stdin.on("data", (d) => onKey(d.toString()));
 }
 
-log("[tapetum] logs and GPU stats come from your sandbox through api.smartloop.ai, every 2 s");
+log("[tapetum] logs and GPU stats come from your sandbox through api.smartloop.ai, every few seconds");
 void loadPlans();
 const tick = async () => { await sampleSandbox(); await sampleProxy(); render(); };
 void tick();
 setInterval(() => void tick(), 3_000);
-setInterval(() => void sampleTelemetry().then(render), 2_000);
+// The API allows 5 telemetry reads per 10 s per account.
+setInterval(() => void sampleTelemetry().then(render), 2_500);
 setInterval(render, 1_000);
 process.stdout.on("resize", render);
 setTimeout(() => {

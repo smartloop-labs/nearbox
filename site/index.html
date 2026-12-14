@@ -454,7 +454,7 @@
             if (dir) t = 1 - t;
             const [x, y, z] = project(arc(nodes[a], nodes[b], t), rot);
             if (z < 0.04 || Math.hypot(x - W / 2, y - H / 2) > R * 1.02) continue;
-            ctx.fillStyle = li ? "#8fd400" : "#ffc547";
+            ctx.fillStyle = li ? "#76b900" : "#ffc547";
             ctx.beginPath(); ctx.arc(x, y, 2.2, 0, Math.PI * 2); ctx.fill();
           }
         }

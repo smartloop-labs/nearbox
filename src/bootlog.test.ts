@@ -9,50 +9,57 @@ function capture(isTTY: boolean) {
   return { log, out: () => text, advance: (ms: number) => (t += ms) };
 }
 
-test("piped: one [  OK  ] line per finished step, with its seconds", () => {
+test("piped: Starting and Finished lines, as systemd prints them", () => {
   const { log, out, advance } = capture(false);
   log.step("Starting the sandbox");
   advance(4000);
   log.step("Installing slp");
   log.step("Installing slp"); // repeated polls change nothing
   advance(38_000);
-  log.step("GPU box: booting your VM");
-  advance(500);
   log.ok();
   log.ok("Reached target: agent sandbox");
   log.stop();
   assert.equal(
     out(),
-    "[  OK  ] Starting the sandbox (4s)\n" +
-      "[  OK  ] Installing slp (38s)\n" +
-      "[  OK  ] GPU box: booting your VM (1s)\n" +
-      "[  OK  ] Reached target: agent sandbox\n",
+    "         Starting the sandbox...\n" +
+      "[  OK  ] Started the sandbox.\n" +
+      "         Starting Installing slp...\n" +
+      "[  OK  ] Finished Installing slp.\n" +
+      "[  OK  ] Reached target: agent sandbox.\n",
   );
 });
 
-test("a failure is [FAILED] with the reason and the log lines under it", () => {
-  const { log, out, advance } = capture(false);
+test("a failure is [FAILED] Failed to start, with the reason under it", () => {
+  const { log, out } = capture(false);
   log.step("Installing slp");
-  advance(12_000);
-  log.fail("install slp: could not install slp 1.2.56 || log: == setup|-- Installing slp|missing libfontconfig.so.1");
+  log.fail("install slp: could not install slp 1.2.56 || log: == setup|missing libfontconfig.so.1");
   log.stop();
   assert.equal(
     out(),
-    "[FAILED] Installing slp (12s)\n" +
+    "         Starting Installing slp...\n" +
+      "[FAILED] Failed to start Installing slp.\n" +
+      "         See 'tapetum status' for details.\n" +
       "         install slp: could not install slp 1.2.56\n" +
       "         log: == setup\n" +
-      "         -- Installing slp\n" +
       "         missing libfontconfig.so.1\n",
   );
 });
 
-test("in a terminal the running step animates in place, in colour", () => {
-  const { log, out } = capture(true);
-  log.step("Starting the agent");
+test("in a terminal: a start job line in place, fitted to the width, cursor hidden", () => {
+  let text = "";
+  let t = 0;
+  const log = new BootLog({ isTTY: true, columns: 60, write: (s: string) => (text += s) }, () => t, {}, "40min");
+  log.step("GPU box: attaching the L4, disk and network in us-central1-a");
+  t += 22_000;
   log.ok();
   log.stop();
-  assert.match(out(), /^\r\x1b\[2K\[\x1b\[1;31m\*     \x1b\[0m\] Starting the agent/);
-  assert.match(out(), /\r\x1b\[2K\[\x1b\[1;32m  OK  \x1b\[0m\] Starting the agent\n$/);
+  assert.match(text, /\x1b\[\?25l/);
+  const job = text.split("\r\x1b[2K").find((l) => l.includes("A start job"))!;
+  const visible = job.replace(/\x1b\[[0-9;]*m/g, "");
+  assert.ok(visible.length <= 59, visible);
+  assert.match(visible, /^\[\*     \] A start job is running for GPU box: .*… \(0s \/ 40min\)$/);
+  assert.match(text, /\[\x1b\[1;32m  OK  \x1b\[0m\] Finished GPU box: attaching the L4, disk and network in us-central1-a\.\n/);
+  assert.match(text, /\x1b\[\?25h$/);
 });
 
 test("setup progress becomes step text", () => {

@@ -148,7 +148,7 @@ function splashLine(raw: string): void {
     if (STAGES[i].marks.test(l)) { for (let j = splash.stage + 1; j <= i; j++) splash.started[j] = Date.now(); splash.stage = i; break; }
   }
   const text = l.replace(/^\[[ A-Z*]{6}\]\s*/, "");
-  if (/^\[\s+OK\s+\]/.test(l) || /^\[[ *]{6}\]/.test(l)) splash.detail = text;
+  if (/^\[\s+OK\s+\]/.test(l) || /^\[[ *]{6}\]/.test(l) || /^Starting /.test(l)) splash.detail = text;
   if (/^\[FAILED\]/.test(l) || /^tapetum: /.test(l)) splash.error = text.replace(/^tapetum: /, "");
   else if (splash.error && /^\s{9}\S/.test(raw)) splash.error += ` · ${l}`;
 }

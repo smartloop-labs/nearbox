@@ -17,8 +17,9 @@ PORT="${TAPETUM_AGENT_PORT:-38540}"
 if ! curl -sf --max-time 3 "http://127.0.0.1:$PORT/health" >/dev/null; then
   echo "tapetum: connecting to your cloud agent..." >&2
   if ! (cd "$TAPETUM_DIR" && npx --no-install tsx src/cloud.ts proxy --detach) >&2; then
-    echo "tapetum: couldn't reach your cloud agent. 'tapetum up' to start it, or TAPETUM_LOCAL=1 docent." >&2
-    exit 1
+    # Handoff: the same folders and conversations, on this computer's engine.
+    echo "tapetum: your cloud agent isn't reachable; using your local engine ('tapetum up' brings the cloud back)." >&2
+    exec "$REAL_DOCENT" "$@"
   fi
 fi
 export SMARTLOOP_API_URL="http://localhost:$PORT"

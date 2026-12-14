@@ -20,6 +20,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { BootLog, stepText } from "./bootlog.js";
+import { ConversationSync, cloudDown, localEngine, turnOf } from "./handoff.js";
 
 const API = (process.env.TAPETUM_API ?? "https://api.smartloop.ai").replace(/\/+$/, "");
 const STATE = process.env.TAPETUM_STATE_DIR ?? join(homedir(), ".config", "tapetum");
@@ -90,6 +91,13 @@ async function errorText(res: Response): Promise<string> {
 
 // A signed-in call; a stale access token is refreshed once and retried.
 export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await apiRaw(method, path, body === undefined ? undefined : JSON.stringify(body), "application/json");
+  if (!res.ok) throw new ApiError(res.status, await errorText(res));
+  return (await res.json()) as T;
+}
+
+/** The same, with a body of any type, and the answer as it comes (any status). */
+export async function apiRaw(method: string, path: string, body?: string | Uint8Array, type?: string): Promise<Response> {
   let auth = load<Auth>(AUTH_FILE);
   if (!auth) throw new ApiError(401, "not signed in; run: tapetum login");
   const call = (a: Auth) =>
@@ -98,9 +106,9 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
       headers: {
         authorization: `Bearer ${a.access_token}`,
         accept: "application/json",
-        ...(body === undefined ? {} : { "content-type": "application/json" }),
+        ...(body === undefined ? {} : { "content-type": type ?? "application/octet-stream" }),
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body,
     });
   let res = await call(auth);
   if (res.status === 401) {
@@ -114,8 +122,7 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
     save(AUTH_FILE, auth);
     res = await call(auth);
   }
-  if (!res.ok) throw new ApiError(res.status, await errorText(res));
-  return (await res.json()) as T;
+  return res;
 }
 
 function openBrowser(url: string): void {
@@ -252,31 +259,83 @@ export async function healthy(): Promise<boolean> {
 
 // The local end Docent talks to: every request goes to the sandbox's preview
 // URL with the agent token (replacing any Authorization Docent sent), and the
-// answer streams back as it comes (SSE).
-export function createProxy(cloud: Cloud): http.Server {
+// answer streams back as it comes (SSE). A chat's conversation is copied in
+// before the turn and out after it (handoff.ts); a request the cloud doesn't
+// answer goes to the local engine instead, with Docent's own headers.
+export function createProxy(cloud: Cloud, opts: ProxyOptions = {}): http.Server {
   const target = new URL(cloud.preview_url);
   const client = target.protocol === "http:" ? http : https;
   const base = target.pathname.replace(/\/$/, "");
+  const say = opts.say ?? ((l: string) => console.log(`[tapetum] ${l}`));
+  const sync = opts.sync ?? new ConversationSync(apiRaw, say);
+  const local = opts.localEngine ?? (() => localEngine(STATE, say));
+  let handedOff = false;
+
+  const toLocal = async (req: http.IncomingMessage, body: Buffer, res: http.ServerResponse, why: string) => {
+    const port = await local();
+    if (!port) {
+      if (!res.headersSent) res.writeHead(502, { "content-type": "application/json" });
+      return res.end(JSON.stringify({ detail: `tapetum: can't reach your sandbox (${why}), and there is no local engine to hand off to; try: tapetum up` }));
+    }
+    if (!handedOff) say(`your sandbox isn't answering (${why}): handed off to your local engine`);
+    handedOff = true;
+    const up = http.request(
+      { hostname: "127.0.0.1", port, method: req.method, path: req.url ?? "/", headers: { ...req.headers, host: `127.0.0.1:${port}` } },
+      (r) => {
+        res.writeHead(r.statusCode ?? 502, r.headers);
+        r.pipe(res);
+      },
+    );
+    up.on("error", (e) => {
+      if (!res.headersSent) res.writeHead(502, { "content-type": "application/json" });
+      res.end(JSON.stringify({ detail: `tapetum: your local engine failed too (${e.message})` }));
+    });
+    up.end(body);
+  };
+
   return http.createServer((req, res) => {
     // Which proxy this is, so tapetum can replace one serving an old sandbox.
     if (req.url === WHOAMI) {
       res.writeHead(200, { "content-type": "application/json" });
       return res.end(JSON.stringify({ pid: process.pid, target: target.host }));
     }
-    const headers: http.OutgoingHttpHeaders = { ...req.headers, host: target.host, authorization: `Bearer ${cloud.agent_token}` };
-    const upstream = client.request(
-      { hostname: target.hostname, port: target.port || undefined, method: req.method, path: base + (req.url ?? "/"), headers },
-      (r) => {
-        res.writeHead(r.statusCode ?? 502, r.headers);
-        r.pipe(res);
-      },
-    );
-    upstream.on("error", (e) => {
-      if (!res.headersSent) res.writeHead(502, { "content-type": "application/json" });
-      res.end(JSON.stringify({ detail: `tapetum: can't reach your sandbox (${e.message}); try: tapetum up` }));
+    const chunks: Buffer[] = [];
+    req.on("data", (c: Buffer) => chunks.push(c));
+    req.on("end", async () => {
+      const body = Buffer.concat(chunks);
+      const turn = turnOf(req.url ?? "/", body);
+      if (turn) await sync.before(turn);
+      const headers: http.OutgoingHttpHeaders = {
+        ...req.headers,
+        host: target.host,
+        authorization: `Bearer ${cloud.agent_token}`,
+        "content-length": String(body.length),
+      };
+      delete headers["transfer-encoding"];
+      const upstream = client.request(
+        { hostname: target.hostname, port: target.port || undefined, method: req.method, path: base + (req.url ?? "/"), headers },
+        (r) => {
+          if (cloudDown(r.statusCode)) {
+            r.resume();
+            return void toLocal(req, body, res, `HTTP ${r.statusCode}`);
+          }
+          if (handedOff) say("your sandbox answers again: back on the cloud engine");
+          handedOff = false;
+          res.writeHead(r.statusCode ?? 502, r.headers);
+          r.pipe(res);
+          if (turn) r.on("end", () => void sync.after(turn));
+        },
+      );
+      upstream.on("error", (e) => void toLocal(req, body, res, e.message));
+      upstream.end(body);
     });
-    req.pipe(upstream);
   });
+}
+
+export interface ProxyOptions {
+  say?: (line: string) => void;
+  sync?: Pick<ConversationSync, "before" | "after">;
+  localEngine?: () => Promise<number | null>;
 }
 
 function serveProxy(cloud: Cloud): void {

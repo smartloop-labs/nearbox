@@ -60,6 +60,15 @@ remove_agent_file() {
 }
 
 # Point plain `docent` at the local end of your sandbox (localhost:PORT).
+# A boot-log line, as `tapetum up` prints them: [  OK  ] text
+ok() {
+  if [ -t 1 ] && [ -z "${NO_COLOR+x}" ]; then
+    printf '[\033[1;32m  OK  \033[0m] %s\n' "$1"
+  else
+    printf '[  OK  ] %s\n' "$1"
+  fi
+}
+
 install_shim() {
   mkdir -p "$STATE" "$HOME/.local/bin"
   write_agent_file
@@ -74,7 +83,7 @@ install_shim() {
   install -m755 "$DIR/bin/docent-shim" "$SHIM"
   ln -sf "$DIR/bin/tapetum" "$HOME/.local/bin/tapetum"
   hash -r 2>/dev/null || true
-  echo "==> 'docent' now uses your cloud agent (real binary: $real)"
+  ok "Pointed docent at your cloud agent"
 }
 
 remove_shim() {
@@ -93,10 +102,11 @@ case "$cmd" in
     fi
     cloud up
     install_shim
+    ok "Reached target: tapetum is up"
     echo
-    echo "tapetum is up. Just run:  docent"
-    echo "(already-open terminals may have the old docent cached: run 'hash -r' there first, or open a new one)"
-    echo "Bypass once with TAPETUM_LOCAL=1 docent. Pause with: tapetum stop   Remove everything: tapetum down"
+    echo "Just run:  docent"
+    echo "(in terminals already open, run 'hash -r' first)"
+    echo "Local once: TAPETUM_LOCAL=1 docent   Pause: tapetum stop   Remove everything: tapetum down"
     ;;
   stop) remove_shim; cloud stop ;;
   down)

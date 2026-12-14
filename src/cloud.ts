@@ -19,6 +19,7 @@ import https from "node:https";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { BootLog, stepText } from "./bootlog.js";
 
 const API = (process.env.TAPETUM_API ?? "https://api.smartloop.ai").replace(/\/+$/, "");
 const STATE = process.env.TAPETUM_STATE_DIR ?? join(homedir(), ".config", "tapetum");
@@ -45,6 +46,9 @@ interface Sandbox {
   progress: string | null;
   error: string | null;
 }
+
+/** An error already shown to the user (as a [FAILED] line). */
+class Reported extends Error {}
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -178,38 +182,46 @@ async function getSandbox(): Promise<{ sandbox: Sandbox; box: { status: string; 
 }
 
 async function up(): Promise<void> {
-  let cur = await getSandbox();
-  if (!cur || cur.sandbox.status === "failed") {
-    const plan = process.env.TAPETUM_PLAN;
-    console.log("==> Creating your agent sandbox and GPU box");
-    await api("POST", "/v1/sandbox", plan ? { plan } : {});
-  } else if (cur.sandbox.status === "paused") {
-    console.log("==> Waking your agent sandbox");
-    await api("POST", "/v1/sandbox/resume", {});
-  }
+  const log = new BootLog();
+  try {
+    let cur = await getSandbox();
+    if (!cur || cur.sandbox.status === "failed") {
+      const plan = process.env.TAPETUM_PLAN;
+      log.step(`Requesting your agent sandbox and ${plan ? `${plan.toUpperCase()} ` : ""}GPU box`);
+      await api("POST", "/v1/sandbox", plan ? { plan } : {});
+    } else if (cur.sandbox.status === "paused") {
+      log.step("Waking your agent sandbox");
+      await api("POST", "/v1/sandbox/resume", {});
+    }
 
-  // Setup reports each step; a new box takes a few minutes.
-  let last = "";
-  const deadline = Date.now() + 40 * 60 * 1000;
-  for (;;) {
-    cur = await getSandbox();
-    if (!cur) throw new Error("the sandbox disappeared while starting");
-    const sb = cur.sandbox;
-    const line = sb.progress ?? sb.status;
-    if (line !== last) {
-      console.log(`    ${line}${cur.box ? `   (GPU box: ${cur.box.status})` : ""}`);
-      last = line;
+    // Setup reports each step; a new box takes a few minutes.
+    const deadline = Date.now() + 40 * 60 * 1000;
+    for (;;) {
+      cur = await getSandbox();
+      if (!cur) throw new Error("the sandbox disappeared while starting");
+      const sb = cur.sandbox;
+      if (sb.status === "failed") throw new Error(sb.error ?? "setup failed");
+      if (sb.status === "running" && sb.preview_url && sb.agent_token) {
+        save(CLOUD_FILE, { preview_url: sb.preview_url, agent_token: sb.agent_token } satisfies Cloud);
+        break;
+      }
+      const text = stepText(sb.progress, sb.status);
+      if (text) log.step(text);
+      if (Date.now() > deadline) throw new Error("timed out waiting for the sandbox; see: tapetum status");
+      await sleep(2000);
     }
-    if (sb.status === "running" && sb.preview_url && sb.agent_token) {
-      save(CLOUD_FILE, { preview_url: sb.preview_url, agent_token: sb.agent_token } satisfies Cloud);
-      break;
-    }
-    if (sb.status === "failed") throw new Error(`setup failed: ${sb.error ?? "unknown error"}`);
-    if (Date.now() > deadline) throw new Error("timed out waiting for the sandbox; see: tapetum status");
-    await sleep(5000);
+    log.ok();
+    log.ok(`Reached target: agent sandbox${cur.box ? ` + ${cur.box.plan.toUpperCase()} GPU box` : ""}`);
+    log.step(`Starting the local proxy on localhost:${PORT}`);
+    await startProxy();
+    log.ok();
+  } catch (e) {
+    log.fail(e instanceof Error ? e.message : String(e));
+    log.stop();
+    process.exitCode = 1;
+    throw new Reported();
   }
-  await startProxy();
-  console.log(`==> Your agent is up on http://localhost:${PORT}`);
+  log.stop();
 }
 
 async function healthy(): Promise<boolean> {
@@ -326,7 +338,7 @@ async function main(): Promise<void> {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main().catch((e) => {
-    console.error(`tapetum: ${e instanceof Error ? e.message : e}`);
+    if (!(e instanceof Reported)) console.error(`tapetum: ${e instanceof Error ? e.message : e}`);
     process.exit(1);
   });
 }

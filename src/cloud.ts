@@ -224,13 +224,27 @@ async function up(): Promise<void> {
   log.stop();
 }
 
-async function healthy(): Promise<boolean> {
+/** What the local proxy says: down, or the agent's HTTP status and detail. */
+async function probe(): Promise<{ status: number; detail: string } | null> {
   try {
     const r = await fetch(`http://127.0.0.1:${PORT}/health`, { signal: AbortSignal.timeout(5000) });
-    return r.ok;
+    let detail = "";
+    if (!r.ok) {
+      const body = await r.text();
+      try {
+        detail = String(JSON.parse(body).detail ?? body);
+      } catch {
+        detail = body;
+      }
+    }
+    return { status: r.status, detail: detail.slice(0, 300) };
   } catch {
-    return false;
+    return null;
   }
+}
+
+async function healthy(): Promise<boolean> {
+  return (await probe())?.status === 200;
 }
 
 // The local end Docent talks to: every request goes to the sandbox's preview
@@ -272,11 +286,14 @@ async function startProxy(): Promise<void> {
   });
   child.unref();
   writeFileSync(join(STATE, "proxy.pid"), String(child.pid));
+  let last: Awaited<ReturnType<typeof probe>> = null;
   for (let i = 0; i < 30; i++) {
-    if (await healthy()) return;
+    last = await probe();
+    if (last?.status === 200) return;
     await sleep(1000);
   }
-  throw new Error(`the local proxy on port ${PORT} didn't come up (is something else using the port?)`);
+  if (last) throw new Error(`your agent answered HTTP ${last.status}${last.detail ? `: ${last.detail}` : ""}`);
+  throw new Error(`the local proxy on port ${PORT} didn't start (is something else using the port?)`);
 }
 
 function stopProxy(): void {

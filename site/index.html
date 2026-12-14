@@ -12,6 +12,11 @@
 <meta name="theme-color" content="#07080b">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <style>
+  /* Helix Mono by HelixDB, based on JetBrains Mono; SIL Open Font License 1.1: fonts/helix-mono/OFL.txt */
+  @font-face { font-family: "Helix Mono"; src: url("fonts/helix-mono/HelixMono-Regular.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+  @font-face { font-family: "Helix Mono"; src: url("fonts/helix-mono/HelixMono-Medium.woff2") format("woff2"); font-weight: 500; font-style: normal; font-display: swap; }
+  @font-face { font-family: "Helix Mono"; src: url("fonts/helix-mono/HelixMono-SemiBold.woff2") format("woff2"); font-weight: 600; font-style: normal; font-display: swap; }
+  @font-face { font-family: "Helix Mono"; src: url("fonts/helix-mono/HelixMono-Bold.woff2") format("woff2"); font-weight: 700; font-style: normal; font-display: swap; }
   :root {
     --bg: #07080b;
     --panel: #0d0f14;
@@ -22,7 +27,8 @@
     --faint: #555b6a;
     --accent: #f2c14e;
     --cool: #8fb8ff;
-    --mono: ui-monospace, "SF Mono", SFMono-Regular, "JetBrains Mono", Menlo, Consolas, monospace;
+    --gpu: #76b900;
+    --mono: "Helix Mono", ui-monospace, "SF Mono", SFMono-Regular, "JetBrains Mono", Menlo, Consolas, monospace;
     --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
   }
   * { box-sizing: border-box; }
@@ -44,7 +50,7 @@
   .hero h1 { font-size: clamp(40px, 5.6vw, 68px); line-height: 1.02; letter-spacing: -0.035em; font-weight: 650; margin: 18px 0 22px; }
   .hero h1 span { color: var(--dim); }
   .hero h1 b { font-weight: 650; color: var(--cool); }
-  .hero h1 em { font-style: normal; font-family: var(--mono); font-weight: 700; letter-spacing: -0.04em; color: #1a1406; background: var(--accent); padding: 0 .14em; margin-left: .04em; box-shadow: 0 0 40px rgba(242,193,78,.25); }
+  .hero h1 em { font-style: normal; font-family: var(--mono); font-weight: 700; letter-spacing: -0.04em; color: #0c1400; background: var(--gpu); padding: 0 .16em; margin-left: .06em; border-radius: .16em; box-shadow: 0 0 0 .07em var(--bg), 0 0 0 .1em rgba(118,185,0,.75), 0 0 44px rgba(118,185,0,.3); }
   .lede { color: var(--dim); font-size: 18px; max-width: 520px; margin: 0 0 34px; }
   .install { display: flex; align-items: center; gap: 14px; max-width: 520px; border: 1px solid var(--line-2); background: rgba(13,15,20,.8); padding: 10px 10px 10px 18px; font: 14px var(--mono); }
   .install .p { color: var(--faint); }
@@ -61,12 +67,12 @@
   #globe { width: 100%; height: 100%; display: block; }
   .tag { position: absolute; font: 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); white-space: nowrap; pointer-events: none; transform: translate(-50%, -50%); padding: 3px 7px; border: 1px solid var(--line-2); background: rgba(7,8,11,.78); transition: opacity .3s; }
   .tag i { display: inline-block; width: 6px; height: 6px; margin-right: 7px; vertical-align: 1px; background: var(--cool); }
-  .tag.gpu i { background: var(--accent); }
+  .tag.gpu i { background: var(--gpu); }
   .tag.you i { background: var(--ink); }
   .tag.region { font-size: 10px; padding: 2px 6px; color: var(--faint); }
   .legend { position: absolute; left: 50%; bottom: 2%; transform: translateX(-50%); display: flex; gap: 18px; font: 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--faint); white-space: nowrap; }
   .legend i { display: inline-block; width: 7px; height: 7px; margin-right: 7px; vertical-align: 0; background: var(--cool); }
-  .legend .g { background: var(--accent); }
+  .legend .g { background: var(--gpu); }
 
   /* sections */
   section { border-top: 1px solid var(--line); padding: 88px 0; }
@@ -83,7 +89,7 @@
   .spec li b { color: var(--ink); font-weight: 500; text-align: right; }
   .spec li b a { border-bottom: 1px solid var(--line-2); }
   .dot { display: inline-block; width: 8px; height: 8px; margin-right: 10px; background: var(--cool); }
-  .dot.gpu { background: var(--accent); }
+  .dot.gpu { background: var(--gpu); }
 
   .steps { display: grid; grid-template-columns: repeat(8, 1fr); border: 1px solid var(--line); }
   .step { padding: 20px 16px 22px; border-right: 1px solid var(--line); position: relative; }
@@ -113,8 +119,22 @@
   .need p { margin: 0; color: var(--dim); font-size: 15px; }
   .need a { border-bottom: 1px solid var(--line-2); }
 
-  .name { color: var(--dim); font-size: 15px; max-width: 640px; margin-top: 44px; }
-  .name b { color: var(--ink); font-weight: 600; }
+  .dict { margin-top: 26px; max-width: 820px; border-left: 2px solid var(--accent); padding: 6px 0 6px 34px; font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif; }
+  .dict header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; }
+  .dict .hw { font-size: clamp(40px, 5vw, 56px); font-weight: 600; letter-spacing: -0.01em; color: var(--ink); }
+  .dict .pr { font-family: var(--mono); font-size: 15px; color: var(--dim); }
+  .dict .pos { font-style: italic; color: var(--accent); font-size: 18px; }
+  .dict .pl { color: var(--faint); font-size: 16px; }
+  .dict ol { margin: 22px 0 0; padding-left: 26px; color: var(--ink); font-size: 19px; line-height: 1.6; }
+  .dict li { margin-bottom: 20px; padding-left: 6px; }
+  .dict li::marker { font-family: var(--mono); font-size: 14px; color: var(--faint); }
+  .dict .dom { font-family: var(--mono); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--faint); border: 1px solid var(--line-2); padding: 1px 6px; margin-right: 8px; vertical-align: 3px; }
+  .dict .also { color: var(--dim); }
+  .dict .ex { margin: 8px 0 0; color: var(--dim); font-style: italic; font-size: 17px; }
+  .dict li.ours .dom { color: var(--accent); border-color: rgba(242,193,78,.4); }
+  .dict code { font-size: .8em; }
+  .dict .ety { margin: 6px 0 0; padding-top: 16px; border-top: 1px solid var(--line); color: var(--dim); font-size: 16px; }
+  .dict .ety b { font-family: var(--mono); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--faint); font-weight: 500; margin-right: 10px; }
 
   footer { border-top: 1px solid var(--line); padding: 34px 0 56px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 14px; font: 12px var(--mono); color: var(--faint); }
   footer a { color: var(--dim); }
@@ -154,7 +174,7 @@
 
   <header class="hero">
     <div>
-      <div class="label">For Docent · on Luxor + gpushed</div>
+      <div class="label">Docent · on Luxor + gpushed</div>
       <h1>Your cloud <em>GPU</em><br><span>+</span> <b>agent sandbox.</b></h1>
       <p class="lede">Docent writes your code on an A100 in the cloud, in an agent sandbox that keeps working when your laptop is closed. Run <code>docent</code> as always; the work happens on the box. One command up, one command down.</p>
       <div class="install">
@@ -251,7 +271,27 @@
       <div><div class="label">02</div><b>Docent</b><p>On this machine. <a href="https://smartloop.ai">smartloop.ai</a></p></div>
       <div><div class="label">03</div><b>Smartloop credit</b><p>Top up once; the GPU and everything else are on one bill.</p></div>
     </div>
-    <p class="name"><b>Why tapetum?</b> The tapetum is the layer behind a cat's eye that lets it see in the dark. tapetum is the compute behind your <code>docent</code>: out of sight, doing the heavy lifting.</p>
+  </section>
+
+  <section class="dict-wrap" id="name" aria-label="What the name means">
+    <div class="label">The name</div>
+    <article class="dict">
+      <header>
+        <span class="hw">ta·pe·tum</span>
+        <span class="pr">/təˈpiːtəm/</span>
+        <span class="pos">noun</span>
+        <span class="pl">plural <i>tapeta</i></span>
+      </header>
+      <ol>
+        <li><span class="dom">Zoology</span> A mirror-like layer behind the retina in the eyes of cats and many other night animals. It reflects light back through the eye for a second pass, which is how a cat sees in near-darkness, and why its eyes shine green or gold when a light finds them at night. <span class="also">In full <i>tapetum lucidum</i>, "bright carpet".</span>
+          <p class="ex">“The cat stayed in the shadows; only the tapetum gave it away.”</p>
+        </li>
+        <li class="ours"><span class="dom">Computing</span> The compute behind your <code>docent</code>: an A100 and an always-on agent sandbox that keep writing code while you're away. Out of sight, doing the heavy lifting.
+          <p class="ex">“I closed my laptop at six; by morning tapetum had the tests passing.”</p>
+        </li>
+      </ol>
+      <p class="ety"><b>Origin</b> Late Latin <i>tapetum</i>, “carpet, tapestry”, from Greek <i>tapēs</i>.</p>
+    </article>
   </section>
 
   <footer>
@@ -303,7 +343,7 @@
       ["europe-west4", 53.4, 6.8], ["asia-east1", 24.1, 120.5], ["asia-southeast1", 1.35, 103.7],
     ];
     const nodes = [fromLatLon(37.8, -122.4), fromLatLon(39, -77.5), ...REGIONS.map(([, la, lo]) => fromLatLon(la, lo))];
-    const colors = ["#eceae4", "#8fb8ff", ...REGIONS.map(() => "#f2c14e")];
+    const colors = ["#eceae4", "#8fb8ff", ...REGIONS.map(() => "#76b900")];
     const links = [[0, 1], ...REGIONS.map((_, i) => [1, i + 2])];
     // labels for your machine (above) and the sandbox (below); the legend names the GPU boxes
     const OFF = [[0, -22], [0, 24]];
@@ -364,14 +404,14 @@
           if (z < 0.04 || Math.hypot(x - W / 2, y - H / 2) > R * 1.02) { started = false; continue; }
           started ? ctx.lineTo(x, y) : ctx.moveTo(x, y); started = true;
         }
-        ctx.strokeStyle = li ? "rgba(242,193,78,0.22)" : "rgba(236,234,228,0.32)"; ctx.lineWidth = 1; ctx.stroke();
+        ctx.strokeStyle = li ? "rgba(118,185,0,0.28)" : "rgba(236,234,228,0.32)"; ctx.lineWidth = 1; ctx.stroke();
         if (!still) {
           for (const dir of [0, 1]) {
             let t = (time * 0.00025 + li * 0.29 + dir * 0.5) % 1;
             if (dir) t = 1 - t;
             const [x, y, z] = project(arc(nodes[a], nodes[b], t), rot);
             if (z < 0.04 || Math.hypot(x - W / 2, y - H / 2) > R * 1.02) continue;
-            ctx.fillStyle = li ? "#f2c14e" : "#8fb8ff";
+            ctx.fillStyle = li ? "#8fd400" : "#8fb8ff";
             ctx.beginPath(); ctx.arc(x, y, 2.2, 0, Math.PI * 2); ctx.fill();
           }
         }

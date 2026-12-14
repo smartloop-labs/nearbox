@@ -341,14 +341,6 @@
       <div class="track"><b></b></div>
       <figcaption>Recorded, not mocked: <code>tapetum up</code> brings up an A100 in about four minutes, then Qwen3 Coder 30B downloads to the box and writes code on it. Waits are sped up.</figcaption>
     </figure>
-    <div class="term">
-      <div class="bar"><span>terminal</span><span>~</span></div>
-<pre><span class="p">$</span> tapetum up           <span class="c"># agent sandbox + an A100, docent pointed at it</span>
-<span class="p">$</span> docent               <span class="c"># write code; the agent runs on the box</span>
-<span class="p">$</span> tapetum              <span class="c"># dashboard: logs, steps, CPU / GPU / memory / power</span>
-<span class="p">$</span> tapetum stop         <span class="c"># pause: box stopped, disk kept</span>
-<span class="p">$</span> tapetum down         <span class="c"># delete the box and the sandbox</span></pre>
-    </div>
   </section>
 
   <section>

@@ -191,13 +191,13 @@ const VERSION = (() => {
 /** A row of `gpushed plans`. Until that answers (or if it can't), the fallback list. */
 type Plan = { name: string; gpu: string; price: string; stopped: string; status: string };
 let plans: Plan[] = [
-  { name: "l4", gpu: "L4 24 GB (Spot)", price: "", stopped: "", status: "" },
   { name: "a100", gpu: "A100 40 GB (Spot)", price: "", stopped: "", status: "" },
+  { name: "l4", gpu: "L4 24 GB (Spot)", price: "", stopped: "", status: "" },
   { name: "t4", gpu: "Tesla T4 16 GB (Spot)", price: "", stopped: "", status: "" },
   { name: "l4-ondemand", gpu: "L4 24 GB", price: "", stopped: "", status: "" },
   { name: "a100-ondemand", gpu: "A100 40 GB", price: "", stopped: "", status: "" },
 ];
-let plan = process.env.GPUSHED_PLAN || "l4";
+let plan = process.env.GPUSHED_PLAN || "a100";
 /** The plan picker (p): the highlighted row while it's open. */
 let picker: { idx: number } | undefined;
 /** gpushed lists plans it can't create yet ("coming soon"); those can't be picked. */

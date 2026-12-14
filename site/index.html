@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>tapetum: your cloud GPU + agent sandbox</title>
-<meta name="description" content="tapetum gives Docent an always-on agent sandbox and a GPU on demand, and keeps docent on your machine working as if both were local.">
+<title>tapetum: your cloud GPU + agent sandbox for writing code</title>
+<meta name="description" content="Docent writes code on an A100 in the cloud, in an agent sandbox that keeps working when your laptop is closed.">
 <link rel="canonical" href="https://tapetum.dev/">
 <meta property="og:url" content="https://tapetum.dev/">
 <meta property="og:title" content="tapetum: your cloud GPU + agent sandbox">
@@ -43,7 +43,8 @@
   .hero { position: relative; display: grid; grid-template-columns: 1.05fr 1fr; align-items: center; gap: 24px; min-height: 640px; padding: 24px 0 64px; }
   .hero h1 { font-size: clamp(40px, 5.6vw, 68px); line-height: 1.02; letter-spacing: -0.035em; font-weight: 650; margin: 18px 0 22px; }
   .hero h1 span { color: var(--dim); }
-  .hero h1 b { font-weight: 650; color: var(--accent); }
+  .hero h1 b { font-weight: 650; color: var(--cool); }
+  .hero h1 em { font-style: normal; font-family: var(--mono); font-weight: 700; letter-spacing: -0.04em; color: #1a1406; background: var(--accent); padding: 0 .14em; margin-left: .04em; box-shadow: 0 0 40px rgba(242,193,78,.25); }
   .lede { color: var(--dim); font-size: 18px; max-width: 520px; margin: 0 0 34px; }
   .install { display: flex; align-items: center; gap: 14px; max-width: 520px; border: 1px solid var(--line-2); background: rgba(13,15,20,.8); padding: 10px 10px 10px 18px; font: 14px var(--mono); }
   .install .p { color: var(--faint); }
@@ -62,6 +63,10 @@
   .tag i { display: inline-block; width: 6px; height: 6px; margin-right: 7px; vertical-align: 1px; background: var(--cool); }
   .tag.gpu i { background: var(--accent); }
   .tag.you i { background: var(--ink); }
+  .tag.region { font-size: 10px; padding: 2px 6px; color: var(--faint); }
+  .legend { position: absolute; left: 50%; bottom: 2%; transform: translateX(-50%); display: flex; gap: 18px; font: 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--faint); white-space: nowrap; }
+  .legend i { display: inline-block; width: 7px; height: 7px; margin-right: 7px; vertical-align: 0; background: var(--cool); }
+  .legend .g { background: var(--accent); }
 
   /* sections */
   section { border-top: 1px solid var(--line); padding: 88px 0; }
@@ -117,7 +122,7 @@
 
   @media (max-width: 900px) {
     .hero { grid-template-columns: 1fr; min-height: 0; padding-top: 8px; }
-    .globe-wrap { justify-self: center; max-width: 440px; order: -1; margin-bottom: -40px; }
+    .globe-wrap { justify-self: center; max-width: 440px; order: -1; margin-bottom: 8px; }
     .pair, .need { grid-template-columns: 1fr; }
     .pair > div + div, .need > div + div { border-left: 0; border-top: 1px solid var(--line); }
     .steps { grid-template-columns: repeat(4, 1fr); }
@@ -150,8 +155,8 @@
   <header class="hero">
     <div>
       <div class="label">For Docent · on Luxor + gpushed</div>
-      <h1>Your cloud GPU<br><span>+</span> <b>agent sandbox.</b></h1>
-      <p class="lede">tapetum gives Docent an always-on agent sandbox and a GPU on demand, and keeps <code>docent</code> on your machine working as if both were local. One command up, one command down.</p>
+      <h1>Your cloud <em>GPU</em><br><span>+</span> <b>agent sandbox.</b></h1>
+      <p class="lede">Docent writes your code on an A100 in the cloud, in an agent sandbox that keeps working when your laptop is closed. Run <code>docent</code> as always; the work happens on the box. One command up, one command down.</p>
       <div class="install">
         <span class="p">$</span><code>brew install smartloop-labs/tap/tapetum</code>
         <button class="copy" type="button" data-copy="brew install smartloop-labs/tap/tapetum">Copy</button>
@@ -165,19 +170,19 @@
       <canvas id="globe"></canvas>
       <div class="tag you"><i></i>your machine</div>
       <div class="tag"><i></i>agent sandbox</div>
-      <div class="tag gpu"><i></i>GPU box</div>
+      <div class="legend"><span><i class="g"></i>GPU boxes in 6 gpushed regions</span></div>
     </div>
   </header>
 
   <section id="how">
     <div class="label">How it works</div>
-    <h2>Two machines in the cloud.<br>One <code>docent</code> on your desk.</h2>
-    <p class="sub">The sandbox stays up and keeps the connection; the GPU runs only while you need it. Your terminal never changes.</p>
+    <h2>Your agent lives in the cloud.<br>Your laptop is optional.</h2>
+    <p class="sub">The agent runs on the GPU box and the sandbox keeps it going, so it carries on writing code when you close the lid. Open <code>docent</code> again from any terminal and pick up where it is.</p>
     <div class="pair">
       <div>
         <div class="label"><span class="dot"></span>Always on</div>
         <h3>Agent sandbox</h3>
-        <p>A small CPU machine on Luxor. It drives the GPU box, holds the tunnel back to your laptop, and keeps going when your laptop sleeps.</p>
+        <p>Your agent's home on Luxor: a small always-on CPU machine. It drives the GPU box and keeps your agent running when your laptop sleeps or goes offline.</p>
         <ul class="spec">
           <li><span>Runs on</span><b><a href="https://app.luxor.ai">Luxor</a></b></li>
           <li><span>CPU</span><b>4 cores</b></li>
@@ -188,10 +193,11 @@
       <div>
         <div class="label"><span class="dot gpu"></span>On demand</div>
         <h3>GPU box</h3>
-        <p>A GPU machine on gpushed, running Docent's agent and its models. Start it with one command, pause it with the disk kept, or delete it when you're done.</p>
+        <p>An A100 on gpushed, running Docent's agent and its models while it writes your code. Pause it with the disk kept, or delete it when you're done.</p>
         <ul class="spec">
           <li><span>Runs on</span><b><a href="https://gpushed.dev">gpushed</a></b></li>
-          <li><span>GPU</span><b>L4, A100 and more</b></li>
+          <li><span>GPU</span><b>A100 40 GB by default · L4, T4</b></li>
+          <li><span>Regions</span><b>US, Europe, Asia</b></li>
           <li><span>Models</span><b>download on the box</b></li>
           <li><span>Stop</span><b>disk kept, resumes with <code>up</code></b></li>
         </ul>
@@ -215,8 +221,8 @@
     </div>
     <div class="term">
       <div class="bar"><span>terminal</span><span>~</span></div>
-<pre><span class="p">$</span> tapetum up a100      <span class="c"># sandbox + an A100 box, docent pointed at it</span>
-<span class="p">$</span> docent               <span class="c"># now runs on the GPU box</span>
+<pre><span class="p">$</span> tapetum up           <span class="c"># agent sandbox + an A100, docent pointed at it</span>
+<span class="p">$</span> docent               <span class="c"># write code; the agent runs on the box</span>
 <span class="p">$</span> tapetum              <span class="c"># dashboard: logs, steps, CPU / GPU / memory / power</span>
 <span class="p">$</span> tapetum stop         <span class="c"># pause: box stopped, disk kept</span>
 <span class="p">$</span> tapetum down         <span class="c"># delete the box and the sandbox</span></pre>
@@ -225,15 +231,15 @@
 
   <section>
     <div class="label">What you get</div>
-    <h2>Built to disappear.</h2>
-    <p class="sub">Once it's up, you just use Docent.</p>
+    <h2>Built for writing code.</h2>
+    <p class="sub">Once it's up, you just use Docent, from wherever you are.</p>
     <div class="grid">
+      <div class="cell"><h3>Keeps coding without you</h3><p>The agent runs on the box, not your laptop. Close the lid, switch machines, come back later: the work kept going.</p></div>
+      <div class="cell"><h3>An A100 by default</h3><p><code>tapetum up</code> brings up an A100 40 GB. Want something smaller? <code>tapetum up l4</code>, or press <kbd>p</kbd> to choose by price.</p></div>
       <div class="cell"><h3>Plain <code>docent</code>, any terminal</h3><p>tapetum writes Docent's agent file, so every shell uses the box. If the tunnel drops, Docent reopens it and starts the box first.</p></div>
-      <div class="cell"><h3>Pick the GPU</h3><p><code>tapetum up a100</code>, or press <kbd>p</kbd> in the dashboard to choose by price and availability.</p></div>
       <div class="cell"><h3>A live dashboard</h3><p>Logs from the agent and tunnel, the steps of <code>up</code>, and small graphs of the box's CPU, GPU, memory and power.</p></div>
       <div class="cell"><h3>Pause or remove</h3><p><code>stop</code> keeps the disk. <code>down</code> deletes everything, and only the sandboxes this machine created.</p></div>
       <div class="cell"><h3>Local models, no sign-in</h3><p>The agent on the box runs local models without a Smartloop sign-in. Sign in only for cloud features.</p></div>
-      <div class="cell"><h3>Local any time</h3><p><code>DOCENT_LOCAL=1 docent</code> runs Docent on your machine once, without touching the box.</p></div>
     </div>
   </section>
 
@@ -291,10 +297,16 @@
       p.push(isLand(lat, lon));
       pts.push(p);
     }
-    // your machine, agent sandbox, GPU box
-    const nodes = [fromLatLon(37.8, -122.4), fromLatLon(39, -77.5), fromLatLon(50.1, 8.7)];
-    const colors = ["#eceae4", "#8fb8ff", "#f2c14e"];
-    const links = [[0, 1], [1, 2]];
+    // your machine and the agent sandbox, then a GPU box in each gpushed region
+    const REGIONS = [
+      ["us-west1", 45.6, -121.2], ["us-central1", 41.3, -95.9], ["us-east1", 33.2, -80.0],
+      ["europe-west4", 53.4, 6.8], ["asia-east1", 24.1, 120.5], ["asia-southeast1", 1.35, 103.7],
+    ];
+    const nodes = [fromLatLon(37.8, -122.4), fromLatLon(39, -77.5), ...REGIONS.map(([, la, lo]) => fromLatLon(la, lo))];
+    const colors = ["#eceae4", "#8fb8ff", ...REGIONS.map(() => "#f2c14e")];
+    const links = [[0, 1], ...REGIONS.map((_, i) => [1, i + 2])];
+    // labels for your machine (above) and the sandbox (below); the legend names the GPU boxes
+    const OFF = [[0, -22], [0, 24]];
 
     const slerp = (a, b, t) => {
       const d = Math.acos(Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]));
@@ -302,7 +314,12 @@
       const ka = Math.sin((1 - t) * d) / s, kb = Math.sin(t * d) / s;
       return [a[0] * ka + b[0] * kb, a[1] * ka + b[1] * kb, a[2] * ka + b[2] * kb];
     };
-    const arc = (a, b, t) => { const p = slerp(a, b, t), h = 1 + 0.22 * Math.sin(Math.PI * t); return [p[0] * h, p[1] * h, p[2] * h]; };
+    // lift arcs off the surface, less for long ones so they stay over the globe
+    const arc = (a, b, t) => {
+      const d = Math.acos(Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]));
+      const p = slerp(a, b, t), h = 1 + Math.min(0.18, 0.14 * d) * Math.sin(Math.PI * t) / (1 + d);
+      return [p[0] * h, p[1] * h, p[2] * h];
+    };
 
     let W = 0, H = 0, R = 0;
     const size = () => {
@@ -344,16 +361,16 @@
         let started = false;
         for (let i = 0; i <= 64; i++) {
           const [x, y, z] = project(arc(nodes[a], nodes[b], i / 64), rot);
-          if (z < -0.1) { started = false; continue; }
+          if (z < 0.04 || Math.hypot(x - W / 2, y - H / 2) > R * 1.02) { started = false; continue; }
           started ? ctx.lineTo(x, y) : ctx.moveTo(x, y); started = true;
         }
-        ctx.strokeStyle = "rgba(236,234,228,0.28)"; ctx.lineWidth = 1; ctx.stroke();
+        ctx.strokeStyle = li ? "rgba(242,193,78,0.22)" : "rgba(236,234,228,0.32)"; ctx.lineWidth = 1; ctx.stroke();
         if (!still) {
           for (const dir of [0, 1]) {
-            let t = (time * 0.00025 + li * 0.37 + dir * 0.5) % 1;
+            let t = (time * 0.00025 + li * 0.29 + dir * 0.5) % 1;
             if (dir) t = 1 - t;
             const [x, y, z] = project(arc(nodes[a], nodes[b], t), rot);
-            if (z < -0.1) continue;
+            if (z < 0.04 || Math.hypot(x - W / 2, y - H / 2) > R * 1.02) continue;
             ctx.fillStyle = li ? "#f2c14e" : "#8fb8ff";
             ctx.beginPath(); ctx.arc(x, y, 2.2, 0, Math.PI * 2); ctx.fill();
           }
@@ -365,11 +382,13 @@
         const vis = z > -0.02;
         if (vis) {
           ctx.strokeStyle = colors[i]; ctx.globalAlpha = 0.35;
-          ctx.beginPath(); ctx.arc(x, y, 9 + (still ? 0 : 3 * Math.sin(time * 0.003 + i)), 0, Math.PI * 2); ctx.stroke();
-          ctx.globalAlpha = 1; ctx.fillStyle = colors[i]; ctx.fillRect(x - 3, y - 3, 6, 6);
+          const r0 = i < 2 ? 9 : 6, s0 = i < 2 ? 3 : 2.5;
+          ctx.beginPath(); ctx.arc(x, y, r0 + (still ? 0 : 2.5 * Math.sin(time * 0.003 + i)), 0, Math.PI * 2); ctx.stroke();
+          ctx.globalAlpha = 1; ctx.fillStyle = colors[i]; ctx.fillRect(x - s0, y - s0, 2 * s0, 2 * s0);
         }
         const tag = tags[i];
-        tag.style.left = `${x}px`; tag.style.top = `${y + (i === 1 ? 24 : -22)}px`; tag.style.opacity = vis ? Math.min(1, 0.3 + z * 1.5) : 0;
+        if (!tag) return;
+        tag.style.left = `${x + OFF[i][0]}px`; tag.style.top = `${y + OFF[i][1]}px`; tag.style.opacity = vis ? Math.min(1, 0.3 + z * 1.5) : 0;
       });
 
       if (!still) requestAnimationFrame(draw);

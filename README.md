@@ -46,7 +46,7 @@ You also need:
 ## Quick start
 
 ```sh
-tapetum up                      # or pick the GPU: tapetum up a100
+tapetum up                      # an A100 by default; or pick: tapetum up l4
 docent                       # runs on the GPU box
 tapetum                         # dashboard: GPU, traffic, logs; u/s/d keys
 tapetum down                    # delete the box and the sandbox
@@ -133,7 +133,7 @@ No key export is needed when the luxor CLI is signed in: the scripts read
 npm install
 # LUXOR_API_KEY optional — taken from `luxor auth token` if the CLI is signed in
 export TAPETUM_REPO=git@github.com:you/tapetum.git   # optional: cloned on the GPU box
-export GPUSHED_PLAN=l4                               # or l4-ondemand / a100
+export GPUSHED_PLAN=a100                             # the default; or a100-ondemand / l4
 npm run deploy
 ```
 
@@ -198,9 +198,11 @@ luxor sandbox pause    # on your laptop: sandbox compute billing stops
 
 ## Notes
 
-- **Spot reclaims:** plain `l4` is Spot (40–45% cheaper, can be reclaimed with
+- **GPU:** an A100 by default. Pick another with `tapetum up <plan>` or `p`
+  in the dashboard (`gpushed plans` lists them).
+- **Spot reclaims:** plain `a100` is Spot (40–45% cheaper, can be reclaimed with
   30 s notice; disk kept, `gpushed start` resumes). For an unattended overnight
-  run use `GPUSHED_PLAN=l4-ondemand`.
+  run use `tapetum up a100-ondemand`.
 - **Docent sign-in:** not needed; local models run without one. If you want
   Smartloop's cloud features, `/login` in `docent` once; the session is stored
   on the box's disk and survives stop/start.

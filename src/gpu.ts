@@ -20,7 +20,7 @@ if (!existsSync(SESSION_FILE)) {
 }
 const { sessionId } = JSON.parse(readFileSync(SESSION_FILE, "utf8"));
 
-const PLAN = process.env.GPUSHED_PLAN ?? "l4";
+const PLAN = process.env.GPUSHED_PLAN ?? "a100";
 const REPO = process.env.TAPETUM_REPO ?? "";
 const MODELS = process.env.TAPETUM_MODELS ?? "";
 
@@ -176,7 +176,7 @@ async function ensureBox(): Promise<void> {
   }
 }
 // An existing box keeps its GPU: `up`/`start` restart it as it is. Say so
-// when a different plan was asked for (e.g. tapetum up a100 over an l4 box).
+// when a different plan was asked for (e.g. tapetum up l4 over an a100 box).
 {
   const st = await run("Checking the current box", `${path}; (gpushed status || true)`, true);
   const current = st.match(/^\s*Plan:\s*(\S+)/im)?.[1];

@@ -9,7 +9,7 @@
  * Usage:
  *   (LUXOR_API_KEY is optional when the luxor CLI is signed in — `luxor auth token`)
  *   export TAPETUM_REPO=git@github.com:you/tapetum.git   # optional, cloned on the GPU box
- *   export GPUSHED_PLAN=l4                                # optional, default l4 (use l4-ondemand to avoid spot reclaims)
+ *   export GPUSHED_PLAN=a100                              # optional, default a100 (use a100-ondemand to avoid spot reclaims)
  *   npm run deploy            # everything
  *   npm run deploy:sandbox-only
  *
@@ -26,7 +26,7 @@ import { SESSION_FILE, ensureStateDir, recordSandbox, sandboxName } from "./lib/
 
 // Random per sandbox, so one account can run many side by side.
 const SANDBOX_NAME = sandboxName();
-const GPU_PLAN = process.env.GPUSHED_PLAN ?? "l4";
+const GPU_PLAN = process.env.GPUSHED_PLAN ?? "a100";
 const REPO = process.env.TAPETUM_REPO ?? "";
 const sandboxOnly = process.argv.includes("--sandbox-only");
 

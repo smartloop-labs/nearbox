@@ -10,7 +10,7 @@
 #                    Docent on the box needs no sign-in for local models
 #   tapetum up [plan]  sandbox -> gpushed box -> Docent + agent + models on the box
 #                    -> background tunnel -> plain `docent` now runs on the box;
-#                    plan picks the GPU (e.g. tapetum up a100; see gpushed plans)
+#                    plan picks the GPU: a100 by default (e.g. tapetum up l4; see gpushed plans)
 #   tapetum down     remove EVERYTHING: GPU box + its disk, Luxor sandbox, tunnel,
 #                    docent shim, in-flight runs (asks first; -y to skip)
 #   tapetum stop     pause instead: box stopped (disk kept), sandbox paused,
@@ -19,7 +19,7 @@
 #   tapetum forward  (re)open the background tunnel only
 #   tapetum diag     detailed sandbox/box diagnostics
 #
-# Env for `up`: GPUSHED_PLAN (l4), TAPETUM_MODELS (optional pre-download),
+# Env for `up`: GPUSHED_PLAN (a100), TAPETUM_MODELS (optional pre-download),
 # TAPETUM_AGENT_PORT (38540), TAPETUM_REPO.
 set -euo pipefail
 
@@ -143,7 +143,7 @@ case "$cmd" in
     login_local
     ;;
   up)
-    # tapetum up a100: shortcut for GPUSHED_PLAN=a100 tapetum up.
+    # tapetum up l4: shortcut for GPUSHED_PLAN=l4 tapetum up.
     if [ -n "${1:-}" ]; then
       [[ "$1" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "Usage: tapetum up [plan]   (plans: gpushed plans)" >&2; exit 1; }
       export GPUSHED_PLAN="$1"

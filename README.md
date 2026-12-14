@@ -11,6 +11,8 @@
 Run Docent's agent and models on a cloud GPU, and keep using `docent` on your
 own machine as if it were local.
 
+**Website:** [tapetum.dev](https://tapetum.dev)
+
 ```
 your machine            Luxor sandbox               gpushed GPU box
 docent  ──tunnel──▶   always-on relay   ──ssh──▶   Docent agent + models

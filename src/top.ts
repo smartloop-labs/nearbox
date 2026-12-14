@@ -577,7 +577,12 @@ setInterval(sampleBox, 15_000);
 setInterval(() => { void sampleLatency(); tailForwardLog(); render(); }, 1_000);
 // One connection for both: the GPU (first one) and the box's CPU, every 2 s.
 stream("gpu", `while :; do echo "G $(nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw,power.limit --format=csv,noheader,nounits | head -1)"; echo "C $(head -1 /proc/stat)"; sleep 2; done`, onBox);
-stream("agent", "tail -n 20 -F ~/.smartloop/server.log 2>/dev/null", (l) => { agentSeen = true; log(`[agent] ${l}`); });
+// The tunnel's own health checks (one a second) would bury everything else.
+const HEALTH_CHECK = /"GET \/health HTTP\/[\d.]+" 200\b/;
+stream("agent", "tail -n 20 -F ~/.smartloop/server.log 2>/dev/null", (l) => {
+  agentSeen = true;
+  if (!HEALTH_CHECK.test(l)) log(`[agent] ${l}`);
+});
 process.stdout.on("resize", render);
 if (!existsSync(join(STATE, "luxor-session.json"))) log("[tapetum] no sandbox yet: press u to bring it all up (sandbox → GPU box → Docent), p to pick the GPU first");
 // `tapetum up` in a terminal lands here with --run up: start it, steps above the logs.

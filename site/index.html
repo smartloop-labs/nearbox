@@ -8,7 +8,18 @@
 <link rel="canonical" href="https://tapetum.dev/">
 <meta property="og:url" content="https://tapetum.dev/">
 <meta property="og:title" content="tapetum: local AI, without the hardware">
-<meta property="og:description" content="An always-on agent sandbox and a GPU on demand, for Docent. One command up, one command down.">
+<meta property="og:description" content="Your cloud GPU + agent sandbox. Docent writes code on your own A100, privately, and keeps working when your laptop is closed.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="tapetum">
+<meta property="og:image" content="https://tapetum.dev/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="tapetum: Local AI, without the hardware. Your cloud GPU + agent sandbox.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="tapetum: local AI, without the hardware">
+<meta name="twitter:description" content="Your cloud GPU + agent sandbox. Docent writes code on your own A100, privately, and keeps working when your laptop is closed.">
+<meta name="twitter:image" content="https://tapetum.dev/og.png">
+<meta name="twitter:image:alt" content="tapetum: Local AI, without the hardware. Your cloud GPU + agent sandbox.">
 <meta name="theme-color" content="#07080b">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <style>
@@ -99,6 +110,19 @@
   .trio > div:nth-child(1) .ico { border-color: rgba(118,185,0,.5); } .trio > div:nth-child(1) .ico svg { stroke: var(--gpu); }
   .trio > div:nth-child(2) .ico { border-color: rgba(143,184,255,.5); } .trio > div:nth-child(2) .ico svg { stroke: var(--cool); }
   .trio > div:nth-child(3) .ico { border-color: rgba(255,197,71,.5); } .trio > div:nth-child(3) .ico svg { stroke: var(--luxor); }
+  .models { border: 1px solid var(--line); overflow-x: auto; }
+  .models table { width: 100%; border-collapse: collapse; font-size: 15px; min-width: 860px; }
+  .models th { text-align: left; font: 500 11px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--faint); padding: 14px 18px; border-bottom: 1px solid var(--line); }
+  .models td small { display: block; font-size: 11px; color: var(--faint); margin-top: 2px; }
+  .models td:last-child { width: 30%; min-width: 240px; }
+  .models td { padding: 14px 18px; border-bottom: 1px solid var(--line); color: var(--dim); vertical-align: middle; }
+  .models tr:last-child td { border-bottom: 0; }
+  .models td:nth-child(3), .models td:nth-child(4) { font-family: var(--mono); color: var(--ink); white-space: nowrap; }
+  .models td:first-child { white-space: nowrap; }
+  .models td b { color: var(--ink); font-weight: 600; }
+  .models td i { font: 500 11px var(--mono); font-style: normal; color: var(--dim); border: 1px solid var(--line-2); border-radius: 4px; padding: 2px 6px; margin-right: 5px; white-space: nowrap; }
+  .models tr.pick td { background: rgba(118,185,0,.05); }
+  .models .badge { font: 700 10px var(--mono); text-transform: uppercase; letter-spacing: .08em; color: #0c1400; background: var(--gpu); border-radius: 3px; padding: 2px 6px; margin-left: 8px; vertical-align: 2px; }
   .pair { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); }
   .pair > div { padding: 34px; }
   .pair > div + div { border-left: 1px solid var(--line); }
@@ -119,6 +143,18 @@
   .step::before { content: ""; position: absolute; left: 0; top: 0; height: 2px; width: 0; background: var(--accent); animation: fill 8s linear infinite; animation-delay: calc(var(--i) * 1s); }
   @keyframes fill { 0% { width: 0; opacity: 1; } 12% { width: 100%; opacity: 1; } 90% { width: 100%; opacity: 1; } 100% { width: 100%; opacity: 0; } }
 
+  .cast { margin: 28px 0 0; border: 1px solid var(--line-2); border-radius: 10px; background: #05060a; overflow: hidden; box-shadow: 0 30px 80px rgba(0,0,0,.45); }
+  .cast .bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line); font: 12px var(--mono); color: var(--faint); }
+  .cast .bar i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--line-2); margin-right: 6px; }
+  .cast .play { justify-self: end; font: 500 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); background: none; border: 1px solid var(--line-2); border-radius: 5px; padding: 4px 10px; cursor: pointer; }
+  .cast .play:hover { color: var(--ink); border-color: var(--dim); }
+  .cast pre { margin: 0; padding: 14px 16px; color: #c8cbd4; font-family: var(--mono); font-size: clamp(7.5px, calc((100vw - 82px) / 108 / 0.6), 13.5px); line-height: 1.32; white-space: pre; overflow-x: auto; overflow-y: hidden; min-height: calc(30 * 1.32em + 28px); }
+  .cast pre u { text-decoration: none; display: inline-block; width: 1ch; text-align: center; overflow: hidden; vertical-align: bottom; }
+  .cast pre u.w2 { width: 2ch; }
+  .cast .track { height: 2px; background: var(--line); }
+  .cast .track b { display: block; height: 100%; width: 0; background: var(--gpu); }
+  .cast figcaption { padding: 10px 16px; font: 12px var(--mono); color: var(--faint); border-top: 1px solid var(--line); }
+  .cast figcaption code { color: var(--dim); }
   .term { border: 1px solid var(--line); background: var(--panel); margin-top: 28px; }
   .term .bar { display: flex; justify-content: space-between; padding: 10px 16px; border-bottom: 1px solid var(--line); font: 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--faint); }
   .term pre { margin: 0; padding: 22px 24px; font: 14px/1.9 var(--mono); overflow-x: auto; }
@@ -239,6 +275,28 @@
     </div>
   </section>
 
+  <section id="models">
+    <div class="label">Models</div>
+    <h2>Open models, on your box.</h2>
+    <p class="sub">Pick them in Docent with <code>/models</code>: they download onto the box, not your laptop, and run with no sign-in. Eleven open models today, from 2B to 35B, every one small enough for the A100.</p>
+    <div class="models"><table>
+      <thead><tr><th>Model</th><th>From</th><th>Size</th><th>Context</th><th>Can</th><th>Good for</th></tr></thead>
+      <tbody>
+        <tr class="pick"><td><b>Qwen3 Coder 30B-A3B</b> <span class="badge">for code</span></td><td>Alibaba</td><td>30B<small>3B active</small></td><td>256K</td><td><i>text</i><i>reasoning</i><i>tools</i></td><td>Made for code: agentic coding with tools</td></tr>
+        <tr class="pick"><td><b>Qwen3.8 27B</b> <span class="badge">for code</span></td><td>Alibaba</td><td>27B</td><td>256K</td><td><i>text</i><i>reasoning</i><i>vision</i><i>tools</i></td><td>Coding, research and long agent tasks</td></tr>
+        <tr><td><b>Qwen4 35B-A3B</b></td><td>Alibaba</td><td>35B<small>3B active</small></td><td>1M</td><td><i>text</i><i>reasoning</i><i>vision</i><i>tools</i></td><td>Fast mixture-of-experts, huge context</td></tr>
+        <tr><td><b>Inkling 2 Mini</b></td><td>Thinking Machines</td><td>26B</td><td>1M</td><td><i>text</i><i>reasoning</i><i>vision</i><i>tools</i></td><td>General-purpose, text and images</td></tr>
+        <tr><td><b>Gemma 4 12B</b></td><td>Google</td><td>12B</td><td>256K</td><td><i>text</i><i>reasoning</i><i>vision</i><i>tools</i></td><td>Strong all-rounder with images</td></tr>
+        <tr><td><b>Gemma 4 E4B</b></td><td>Google</td><td>4B</td><td>–</td><td><i>text</i><i>vision</i><i>tools</i></td><td>Fast and multimodal</td></tr>
+        <tr><td><b>Qwen3.5 4B</b></td><td>Alibaba</td><td>4B</td><td>–</td><td><i>text</i><i>reasoning</i><i>vision</i><i>tools</i></td><td>Small, quick, reasons step by step</td></tr>
+        <tr><td><b>Ministral 3 3B</b></td><td>Mistral</td><td>3B</td><td>–</td><td><i>text</i><i>vision</i><i>tools</i></td><td>Light, with tool use</td></tr>
+        <tr><td><b>Gemma 4 E2B</b></td><td>Google</td><td>2B</td><td>–</td><td><i>text</i><i>vision</i><i>tools</i></td><td>Tiny and fast</td></tr>
+        <tr><td><b>Qwen3.5 2B</b></td><td>Alibaba</td><td>2B</td><td>–</td><td><i>text</i><i>reasoning</i><i>vision</i><i>tools</i></td><td>The smallest general model</td></tr>
+        <tr><td><b>Qwen2 VL 2B</b></td><td>Alibaba</td><td>2B</td><td>–</td><td><i>vision</i></td><td>Built in: reads images for the agent</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
   <section id="how">
     <div class="label">How it works</div>
     <h2>Your agent lives in the cloud.<br>Your laptop is optional.</h2>
@@ -284,6 +342,12 @@
       <div class="step" style="--i:6"><div class="n">07</div><div class="t">models</div></div>
       <div class="step" style="--i:7"><div class="n">08</div><div class="t">docent → box</div></div>
     </div>
+    <figure class="cast" id="cast">
+      <div class="bar"><span><i></i><i></i><i></i></span><span>tapetum up</span><button type="button" class="play" aria-label="Pause">pause</button></div>
+      <pre aria-label="A recording of tapetum up in the terminal dashboard"></pre>
+      <div class="track"><b></b></div>
+      <figcaption>Recorded, not mocked: <code>tapetum up</code> brings up an A100 in about four minutes, then Qwen3 Coder 30B downloads to the box and writes code on it. Waits are sped up.</figcaption>
+    </figure>
     <div class="term">
       <div class="bar"><span>terminal</span><span>~</span></div>
 <pre><span class="p">$</span> tapetum up           <span class="c"># agent sandbox + an A100, docent pointed at it</span>
@@ -492,6 +556,31 @@
       if (!still) requestAnimationFrame(draw);
     };
     requestAnimationFrame(draw);
+  })();
+
+  // The tapetum up recording: frames of unique rows, played back in a <pre>.
+  (function () {
+    const fig = document.getElementById("cast"); if (!fig) return;
+    const pre = fig.querySelector("pre"), bar = fig.querySelector(".track b"), btn = fig.querySelector(".play");
+    let data = null, i = 0, t0 = 0, offset = 0, playing = false, timer = 0, started = false;
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const show = (k) => { pre.innerHTML = data.frames[k][1].map((r) => data.lines[r]).join("\n"); bar.style.width = (100 * data.frames[k][0] / data.frames.at(-1)[0]) + "%"; };
+    const tick = () => {
+      const now = performance.now() - t0 + offset, end = data.frames.at(-1)[0];
+      while (i < data.frames.length - 1 && data.frames[i + 1][0] <= now) i++;
+      show(i);
+      if (i >= data.frames.length - 1) { timer = setTimeout(() => { i = 0; offset = 0; t0 = performance.now(); tick(); }, 4000); return; }
+      timer = setTimeout(tick, Math.max(16, Math.min(250, data.frames[i + 1][0] - now)));
+    };
+    const play = () => { if (playing || !data) return; playing = true; btn.textContent = "pause"; btn.setAttribute("aria-label", "Pause"); offset = data.frames[i][0]; t0 = performance.now(); tick(); };
+    const pause = () => { playing = false; clearTimeout(timer); btn.textContent = "play"; btn.setAttribute("aria-label", "Play"); };
+    btn.addEventListener("click", () => (playing ? pause() : play()));
+    fetch("demo/up.json").then((r) => r.json()).then((d) => {
+      data = d;
+      if (still) { i = d.frames.length - 1; show(i); pause(); return; }
+      show(0); pause();
+      new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting && !started) { started = true; play(); } }, { threshold: 0.35 }).observe(fig);
+    }).catch(() => { fig.hidden = true; });
   })();
 </script>
 </body>

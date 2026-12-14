@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<!-- The social card (site/og.png, 1200x630). Regenerate with:
+     google-chrome --headless=new --hide-scrollbars --window-size=1200,630 \
+       --screenshot=site/og.png "file://$PWD/tools/og.html" -->
+<html><head><meta charset="utf-8"><style>
+  @font-face { font-family: "Helix Mono"; src: url("../site/fonts/helix-mono/HelixMono-Bold.woff2") format("woff2"); font-weight: 700; }
+  @font-face { font-family: "Helix Mono"; src: url("../site/fonts/helix-mono/HelixMono-Medium.woff2") format("woff2"); font-weight: 500; }
+  html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; background: #07080b; color: #eceae4;
+    font-family: "Inter", "Helvetica Neue", Helvetica, Arial, sans-serif; }
+  .glow { position: absolute; right: -160px; top: -60px; width: 760px; height: 760px; border-radius: 50%;
+    background: radial-gradient(circle at 40% 40%, rgba(143,184,255,.10), rgba(143,184,255,0) 62%); }
+  .globe { position: absolute; right: -90px; top: 40px; width: 600px; height: 600px; border-radius: 50%;
+    border: 1.5px solid rgba(143,184,255,.22);
+    background: radial-gradient(circle, rgba(236,234,228,.28) 1.1px, transparent 1.6px) 0 0 / 15px 15px;
+    -webkit-mask: radial-gradient(circle at 42% 40%, #000 0, rgba(0,0,0,.55) 45%, rgba(0,0,0,.08) 72%); }
+  .chip { position: absolute; font: 700 17px "Helix Mono", monospace; color: #0c1400; background: #76b900;
+    border-radius: 6px; padding: 3px 8px; box-shadow: 0 0 0 3px #07080b, 0 0 0 4.5px rgba(118,185,0,.75), 0 0 30px rgba(118,185,0,.35); }
+  .node { position: absolute; width: 12px; height: 12px; background: #ffc547; box-shadow: 0 0 0 6px rgba(255,197,71,.18), 0 0 24px rgba(255,197,71,.6); }
+  svg.arcs { position: absolute; inset: 0; }
+  .wrap { position: absolute; left: 80px; top: 74px; width: 860px; }
+  .brand { display: flex; align-items: center; gap: 16px; font: 500 30px "Helix Mono", monospace; letter-spacing: -.01em; }
+  .brand img { width: 52px; height: 52px; }
+  h1 { margin: 54px 0 0; font-size: 80px; line-height: 1.0; letter-spacing: -0.045em; font-weight: 700; }
+  h1 span { color: #8b91a0; white-space: nowrap; }
+  .tag { margin-top: 36px; font-size: 38px; font-weight: 650; letter-spacing: -0.02em; white-space: nowrap; }
+  .tag em { font: normal 700 38px "Helix Mono", monospace; letter-spacing: -.04em; color: #0c1400; background: #76b900; padding: 0 .1em; border-radius: .14em;
+    box-shadow: 0 0 0 .06em #07080b, 0 0 0 .1em rgba(118,185,0,.75), 0 0 40px rgba(118,185,0,.3); }
+  .tag b { color: #191919; background: #ffc547; padding: 0 .1em .03em; border-radius: .14em; font-weight: 650;
+    box-shadow: 0 0 0 .06em #07080b, 0 0 0 .1em rgba(255,197,71,.75), 0 0 40px rgba(255,197,71,.22); }
+  .tag i { font-style: normal; color: #555b6a; }
+  .foot { position: absolute; left: 80px; bottom: 58px; font: 500 22px "Helix Mono", monospace; color: #8b91a0; letter-spacing: .02em; }
+  .foot b { color: #eceae4; font-weight: 500; }
+</style></head><body>
+  <div class="glow"></div>
+  <div class="globe"></div>
+  <svg class="arcs" viewBox="0 0 1200 630">
+    <path d="M1000 420 Q 1050 300 1100 250" fill="none" stroke="rgba(118,185,0,.55)" stroke-width="2"/>
+    <path d="M1000 420 Q 960 300 940 160" fill="none" stroke="rgba(118,185,0,.55)" stroke-width="2"/>
+    <path d="M1000 420 Q 1060 470 1110 500" fill="none" stroke="rgba(118,185,0,.55)" stroke-width="2"/>
+  </svg>
+  <div class="node" style="left:994px; top:414px"></div>
+  <div class="chip" style="left:1072px; top:226px">GPU</div>
+  <div class="chip" style="left:912px; top:120px">GPU</div>
+  <div class="chip" style="left:1086px; top:488px">GPU</div>
+  <div class="wrap">
+    <div class="brand"><img src="../site/favicon.svg" alt="">tapetum</div>
+    <h1>Local AI,<br><span>without the hardware.</span></h1>
+    <div class="tag">Your cloud <em>GPU</em> <i>+</i> agent <b>sandbox</b></div>
+  </div>
+  <div class="foot"><b>tapetum.dev</b> &nbsp;·&nbsp; brew install smartloop-labs/tap/tapetum</div>
+</body></html>

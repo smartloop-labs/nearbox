@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>tapetum: local AI, without the hardware</title>
-<meta name="description" content="Local AI, without the hardware: Docent writes code on your own A100 in the cloud, privately, in an agent sandbox that keeps working when your laptop is closed.">
+<title>tapetum: your private neo cloud, in minutes</title>
+<meta name="description" content="Your private neo cloud: run large open models like Qwen4 35B on a GPU that's yours alone with Docent + tapetum, in an agent sandbox that keeps working when your laptop is closed.">
 <link rel="canonical" href="https://tapetum.dev/">
 <meta property="og:url" content="https://tapetum.dev/">
-<meta property="og:title" content="tapetum: local AI, without the hardware">
-<meta property="og:description" content="Your cloud GPU + agent sandbox. Docent writes code on your own A100, privately, and keeps working when your laptop is closed.">
+<meta property="og:title" content="tapetum: your private neo cloud, in minutes">
+<meta property="og:description" content="Run large open models on your own cloud GPU with Docent + tapetum. Qwen4 35B comes pre-installed. Private, yours alone, and it keeps working when your laptop is closed.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="tapetum">
 <meta property="og:image" content="https://tapetum.dev/og.png">
@@ -16,8 +16,8 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="tapetum: Local AI, without the hardware. Your cloud GPU + agent sandbox.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="tapetum: local AI, without the hardware">
-<meta name="twitter:description" content="Your cloud GPU + agent sandbox. Docent writes code on your own A100, privately, and keeps working when your laptop is closed.">
+<meta name="twitter:title" content="tapetum: your private neo cloud, in minutes">
+<meta name="twitter:description" content="Run large open models on your own cloud GPU with Docent + tapetum. Qwen4 35B comes pre-installed. Private, yours alone, and it keeps working when your laptop is closed.">
 <meta name="twitter:image" content="https://tapetum.dev/og.png">
 <meta name="twitter:image:alt" content="tapetum: Local AI, without the hardware. Your cloud GPU + agent sandbox.">
 <meta name="theme-color" content="#07080b">
@@ -52,6 +52,7 @@
   .wrap { max-width: 1120px; margin: 0 auto; padding: 0 28px; }
   .label a.u { color: var(--dim); border-bottom: 1px solid var(--line-2); }
   .label a.u:hover { color: var(--ink); }
+  .beta { display: inline-block; margin-left: 8px; padding: 2px 7px 1px; font: 700 10px var(--mono); letter-spacing: .12em; color: var(--luxor-ink); background: var(--luxor); border-radius: 3px; vertical-align: 1px; }
   .label { font: 500 12px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--faint); }
 
   /* nav */
@@ -61,10 +62,11 @@
   nav .links a:hover { color: var(--ink); }
 
   /* hero */
-  .hero { position: relative; display: grid; grid-template-columns: 1.05fr 1fr; align-items: center; gap: 24px; min-height: 640px; padding: 24px 0 64px; }
-  .hero h1 { font-size: clamp(42px, 5.8vw, 72px); line-height: 1.04; letter-spacing: -0.035em; font-weight: 650; margin: 18px 0 22px; }
+  .hero { position: relative; display: grid; grid-template-columns: minmax(0, 540px) 1fr; align-items: center; gap: 8px; min-height: 640px; padding: 24px 0 64px; }
+  .hero h1 { font-size: clamp(42px, 6.4vw, 84px); line-height: 1.04; letter-spacing: -0.035em; font-weight: 650; margin: 18px 0 22px; }
   .hero h1 span { color: var(--dim); }
-  .tagline { white-space: nowrap; font-size: clamp(20px, 2.5vw, 31px); font-weight: 620; letter-spacing: -0.02em; line-height: 1.5; padding-left: 4px; margin: -4px 0 26px; }
+  .hero h1 .neo { font-style: normal; color: var(--luxor); text-shadow: 0 0 36px rgba(255,197,71,.35); }
+  .tagline { white-space: nowrap; font-size: clamp(16px, 1.6vw, 20px); font-weight: 560; letter-spacing: -0.02em; line-height: 1.5; padding-left: 4px; margin: -4px 0 26px; }
   .tagline > span { color: var(--faint); }
   .tagline b { font-weight: 650; color: var(--luxor-ink); background: var(--luxor); padding: 0 .08em .03em; border-radius: .12em; box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px rgba(255,197,71,.9), 0 0 44px rgba(255,197,71,.25); }
   .tagline em { font-style: normal; font-family: var(--mono); font-weight: 700; letter-spacing: -0.04em; color: #0c1400; background: var(--gpu); padding: 0 .07em; margin-left: .04em; border-radius: .12em; box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px rgba(118,185,0,.9), 0 0 44px rgba(118,185,0,.3); }
@@ -76,13 +78,19 @@
   .install code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; }
   .hero > * { min-width: 0; }
   body { overflow-x: hidden; }
-  .copy { font: 600 12px var(--mono); letter-spacing: .06em; text-transform: uppercase; background: var(--ink); color: var(--bg); border: 0; padding: 9px 14px; cursor: pointer; }
-  .copy:hover { background: var(--accent); }
-  .sub-links { margin-top: 18px; display: flex; gap: 22px; font: 13px var(--mono); color: var(--faint); }
-  .sub-links a { color: var(--dim); border-bottom: 1px solid var(--line-2); }
-  .sub-links a:hover { color: var(--ink); }
+  .copy { display: grid; place-items: center; width: 36px; height: 36px; flex: none; background: transparent; color: var(--dim); border: 1px solid var(--line-2); padding: 0; cursor: pointer; transition: color .15s, border-color .15s; }
+  .copy:hover { color: var(--ink); border-color: var(--dim); }
+  .copy svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .copy .i-ok, .copy.done .i-copy { display: none; }
+  .copy.done .i-ok { display: block; }
+  .copy.done { color: var(--gpu); border-color: var(--gpu); }
+  .quick { list-style: none; counter-reset: q; max-width: 520px; margin: 14px 0 0; padding: 0; font: 13px var(--mono); }
+  .quick li { counter-increment: q; display: flex; gap: 14px; align-items: baseline; padding: 5px 0 5px 18px; }
+  .quick li::before { content: counter(q, decimal-leading-zero); color: var(--faint); width: 20px; flex: none; }
+  .quick code { color: var(--ink); min-width: 120px; }
+  .quick span { color: var(--faint); }
 
-  .globe-wrap { position: relative; aspect-ratio: 1; width: 100%; max-width: 560px; justify-self: end; }
+  .globe-wrap { position: relative; aspect-ratio: 1; width: 100%; max-width: 600px; justify-self: center; }
   #globe { width: 100%; height: 100%; display: block; }
   .tag { position: absolute; font: 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); white-space: nowrap; pointer-events: none; transform: translate(-50%, -50%); padding: 3px 7px; border: 1px solid var(--line-2); background: rgba(7,8,11,.78); transition: opacity .3s; }
   .tag i { display: inline-block; width: 6px; height: 6px; margin-right: 7px; vertical-align: 1px; background: var(--luxor); }
@@ -169,14 +177,10 @@
   .cell h3 { margin: 0 0 10px; font-size: 17px; font-weight: 600; }
   .cell p { margin: 0; color: var(--dim); font-size: 15px; }
   .cell code { color: var(--ink); }
+  .grid.sec { margin-top: 28px; }
+  .cell a.u { color: var(--ink); border-bottom: 1px solid var(--line-2); }
   kbd { font: 12px var(--mono); border: 1px solid var(--line-2); padding: 1px 6px; color: var(--ink); }
 
-  .need { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); }
-  .need > div { padding: 26px 28px; }
-  .need > div + div { border-left: 1px solid var(--line); }
-  .need b { display: block; font-weight: 600; margin: 10px 0 6px; }
-  .need p { margin: 0; color: var(--dim); font-size: 15px; }
-  .need a { border-bottom: 1px solid var(--line-2); }
 
   .dict { margin-top: 26px; max-width: 820px; border-left: 2px solid var(--accent); padding: 6px 0 6px 34px; font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif; }
   .dict header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; }
@@ -202,8 +206,8 @@
   @media (max-width: 900px) {
     .hero { grid-template-columns: 1fr; min-height: 0; padding-top: 8px; }
     .globe-wrap { justify-self: center; max-width: 440px; order: -1; margin-bottom: 8px; }
-    .pair, .need, .trio { grid-template-columns: 1fr; }
-    .pair > div + div, .need > div + div, .trio > div + div { border-left: 0; border-top: 1px solid var(--line); }
+    .pair, .trio { grid-template-columns: 1fr; }
+    .pair > div + div, .trio > div + div { border-left: 0; border-top: 1px solid var(--line); }
     .steps { grid-template-columns: repeat(4, 1fr); }
     .step:nth-child(4) { border-right: 0; }
     .step:nth-child(-n+4) { border-bottom: 1px solid var(--line); }
@@ -225,7 +229,7 @@
   <nav>
     <a class="brand" href="/"><img src="favicon.svg" width="22" height="22" alt="">tapetum</a>
     <div class="links">
-      <a class="hide-sm" href="#local">Local AI</a>
+      <a class="hide-sm" href="#local">Privacy</a>
       <a class="hide-sm" href="#how">How it works</a>
       <a class="hide-sm" href="#up">tapetum up</a>
       <a href="https://github.com/smartloop-labs/tapetum">GitHub</a>
@@ -234,41 +238,41 @@
 
   <header class="hero">
     <div>
-      <div class="label"><a class="u" href="https://smartloop.ai/docent/">Docent</a> · on <a class="u" href="https://app.luxor.ai">Luxor</a> + <a class="u" href="https://gpushed.dev">gpushed</a></div>
-      <h1>Local AI,<br><span>without the hardware.</span></h1>
-      <p class="tagline">Your cloud <em>GPU</em> <span>+</span> agent <b>sandbox</b></p>
-      <p class="lede"><a class="u" href="https://smartloop.ai/docent/">Docent</a> writes your code on your own A100 in the cloud, in an agent sandbox that keeps working when your laptop is closed. Run <code>docent</code> as always; the work happens on the box. One command up, one command down.</p>
+      <div class="label">v0.4.1 <span class="beta">Beta</span></div>
+      <h1>Your private<br><em class="neo">neo</em> cloud,<br><span>in minutes.</span></h1>
+      <p class="tagline">Local AI, without the hardware</p>
+      <p class="lede"><a class="u" href="https://smartloop.ai/docent/">Docent</a> is the coding agent in your terminal. tapetum runs it on your own A100, with Qwen4 35B pre-installed, and keeps it coding while your laptop is closed. One fixed price per hour, only while it runs.</p>
       <div class="install">
         <span class="p">$</span><code>brew install smartloop-labs/tap/tapetum</code>
-        <button class="copy" type="button" data-copy="brew install smartloop-labs/tap/tapetum">Copy</button>
+        <button class="copy" type="button" data-copy="brew install smartloop-labs/tap/tapetum" aria-label="Copy install command" title="Copy"><svg class="i-copy" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h9"/></svg><svg class="i-ok" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
       </div>
-      <div class="sub-links">
-        <a href="https://github.com/smartloop-labs/tapetum#readme">Read the docs</a>
-        <a href="https://github.com/smartloop-labs/tapetum/releases">Releases</a>
-      </div>
+      <ol class="quick">
+        <li><code>tapetum login</code><span>sign in to Smartloop</span></li>
+        <li><code>tapetum up</code><span>your A100, in about four minutes</span></li>
+        <li><code>docent</code><span>code as always, on your box</span></li>
+      </ol>
     </div>
     <div class="globe-wrap" aria-hidden="true">
       <canvas id="globe"></canvas>
       <div class="tag you"><i></i>your machine</div>
       <div class="tag"><i></i>agent sandbox</div>
-      <div class="legend"><span><i class="g"></i>GPU boxes in 6 gpushed regions</span></div>
+      <div class="legend"><span><i class="g"></i>GPU boxes in 6 regions</span></div>
     </div>
   </header>
 
   <section id="local">
-    <div class="label">Local AI, simplified</div>
-    <h2>The privacy of local AI.<br><span class="soft">None of the hardware.</span></h2>
-    <p class="sub">Open models running on a GPU that's yours alone: the privacy of local AI, without buying, cooling or babysitting the hardware.</p>
+    <div class="label">Privacy &amp; security</div>
+    <h2>Private like local AI.</h2>
     <div class="trio">
       <div>
         <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h2M7 14h2M12 10h5M12 14h5"/></svg></div>
-        <h3>No GPU on your desk</h3>
+        <h3>Nothing to download</h3>
         <p>Models run on a dedicated A100 in the cloud, not your laptop: no multi-gigabyte model downloads, no drivers, no fans. Your machine only runs the <code>docent</code> UI.</p>
       </div>
       <div>
         <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></div>
         <h3>Private by design</h3>
-        <p>Your prompts and code go only to your own box, over an encrypted SSH tunnel. Local models need no sign-in and send nothing to a model provider.</p>
+        <p>Your prompts and code go only to your own sandbox and GPU box, over encrypted connections. Local models need no sign-in and send nothing to a model provider.</p>
       </div>
       <div>
         <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></div>
@@ -276,18 +280,26 @@
         <p>Nothing is shared: the box, its disk and the sandbox are yours. <code>tapetum down</code> deletes all three, and only the ones this machine created.</p>
       </div>
     </div>
+    <div class="grid sec">
+      <div class="cell"><h3>Encrypted in transit</h3><p>HTTPS from your laptop to the sandbox, SSH from the sandbox to the GPU box. Nothing travels in the clear.</p></div>
+      <div class="cell"><h3>Only your token gets in</h3><p>Your agent answers only requests that carry your sandbox's own token. Without it, the sandbox turns them away.</p></div>
+      <div class="cell"><h3>Nothing open on your network</h3><p>tapetum's proxy listens on <code>127.0.0.1</code> only: other machines on your Wi-Fi can't reach it.</p></div>
+      <div class="cell"><h3>Sign-in kept private</h3><p>Your sign-in and agent token live in <code>~/.config/tapetum</code>, readable by your user account alone.</p></div>
+      <div class="cell"><h3>Conversations stay in your project</h3><p>Docent saves each conversation in your project folder, just as it does locally. The cloud copy goes when the sandbox does.</p></div>
+      <div class="cell"><h3>Open source</h3><p>tapetum is Apache-2.0. Read exactly what runs on your machine <a class="u" href="https://github.com/smartloop-labs/tapetum">on GitHub</a>.</p></div>
+    </div>
   </section>
 
   <section id="models">
     <div class="label">Models</div>
-    <h2>Open models, on your box.</h2>
-    <p class="sub">Pick them in Docent with <code>/models</code>: they download onto the box, not your laptop, and run with no sign-in. These are the big ones, 26B to 35B, too heavy for most laptops and an easy fit for the A100.</p>
+    <h2>Large open models, on your box.</h2>
+    <p class="sub">Qwen4 35B-A3B is ready the moment your box is up. Add others in Docent with <code>/models</code>; they download onto the box, not your laptop. All are 26B to 35B: too heavy for most laptops, an easy fit for the A100.</p>
     <div class="models"><table>
       <thead><tr><th>Model</th><th>From</th><th>Size</th><th>Context</th><th>Can</th><th>Good for</th></tr></thead>
       <tbody>
+        <tr class="pick"><td><b>Qwen4 35B-A3B</b> <span class="badge">pre-installed</span></td><td>Alibaba</td><td>35B<small>3B active</small></td><td>1M</td><td><i>text</i><i>reasoning</i><i>vision</i><i>tools</i></td><td>Fast mixture-of-experts, huge context</td></tr>
         <tr class="pick"><td><b>Qwen3 Coder 30B-A3B</b> <span class="badge">for code</span></td><td>Alibaba</td><td>30B<small>3B active</small></td><td>256K</td><td><i>text</i><i>reasoning</i><i>tools</i></td><td>Made for code: agentic coding with tools</td></tr>
         <tr class="pick"><td><b>Qwen3.8 27B</b> <span class="badge">for code</span></td><td>Alibaba</td><td>27B</td><td>256K</td><td><i>text</i><i>reasoning</i><i>vision</i><i>tools</i></td><td>Coding, research and long agent tasks</td></tr>
-        <tr><td><b>Qwen4 35B-A3B</b></td><td>Alibaba</td><td>35B<small>3B active</small></td><td>1M</td><td><i>text</i><i>reasoning</i><i>vision</i><i>tools</i></td><td>Fast mixture-of-experts, huge context</td></tr>
         <tr><td><b>Inkling 2 Mini</b></td><td>Thinking Machines</td><td>26B</td><td>1M</td><td><i>text</i><i>reasoning</i><i>vision</i><i>tools</i></td><td>General-purpose, text and images</td></tr>
       </tbody>
     </table></div>
@@ -296,28 +308,26 @@
   <section id="how">
     <div class="label">How it works</div>
     <h2>Your agent lives in the cloud.<br>Your laptop is optional.</h2>
-    <p class="sub">The agent runs on the GPU box and the sandbox keeps it going, so it carries on writing code when you close the lid. Open <code>docent</code> again from any terminal and pick up where it is.</p>
+    <p class="sub">Docent has two halves: the UI you type into, and the agent that reads your code, calls the model and makes the edits. tapetum keeps the UI on your laptop and moves the agent to the sandbox and the model to the GPU box, so it carries on writing code when you close the lid. Open <code>docent</code> again from any terminal and pick up where it is.</p>
     <div class="pair">
       <div>
         <div class="label"><span class="dot"></span>Always on</div>
         <h3>Agent sandbox</h3>
-        <p>Your agent's home on Luxor: a small always-on CPU machine. It drives the GPU box and keeps your agent running when your laptop sleeps or goes offline.</p>
+        <p>Your agent's home in your neo cloud: a small always-on CPU machine. It drives the GPU box and keeps your agent running when your laptop sleeps or goes offline.</p>
         <ul class="spec">
-          <li><span>Runs on</span><b><a href="https://app.luxor.ai">Luxor</a></b></li>
-          <li><span>CPU</span><b>4 cores</b></li>
-          <li><span>Stays up</span><b>12 h per run, up to 24 h</b></li>
+                    <li><span>CPU</span><b>2 vCPU</b></li>
+          <li><span>Stays up</span><b>until you stop or delete it</b></li>
           <li><span>Name</span><b>like swift-otter-3f2a</b></li>
         </ul>
       </div>
       <div>
         <div class="label"><span class="dot gpu"></span>On demand</div>
         <h3>GPU box</h3>
-        <p>An A100 on gpushed, running Docent's agent and its models while it writes your code. Pause it with the disk kept, or delete it when you're done.</p>
+        <p>A dedicated A100 that runs the models while the agent writes your code. Pause it with the disk kept, or delete it when you're done.</p>
         <ul class="spec">
-          <li><span>Runs on</span><b><a href="https://gpushed.dev">gpushed</a></b></li>
-          <li><span>GPU</span><b>A100 40 GB by default · L4, T4</b></li>
+                    <li><span>GPU</span><b>A100 40 GB by default · L4, T4</b></li>
           <li><span>Regions</span><b>US, Europe, Asia</b></li>
-          <li><span>Models</span><b>download on the box</b></li>
+          <li><span>Models</span><b>Qwen4 35B pre-installed · more with <code>/models</code></b></li>
           <li><span>Stop</span><b>disk kept, resumes with <code>up</code></b></li>
         </ul>
       </div>
@@ -338,7 +348,7 @@
   <section id="up">
     <div class="label">tapetum up</div>
     <h2>Eight steps. You type one command.</h2>
-    <p class="sub">Each step shows in the dashboard as it happens. When it's done, plain <code>docent</code> runs on the GPU box from any terminal.</p>
+    <p class="sub">Each step shows in the dashboard as it happens. When it's done, plain <code>docent</code> uses your boxes from any terminal.</p>
     <div class="steps">
       <div class="step" style="--i:0"><div class="n">01</div><div class="t">sign-ins</div></div>
       <div class="step" style="--i:1"><div class="n">02</div><div class="t">sandbox</div></div>
@@ -356,22 +366,24 @@
     <h2>Built for writing code.</h2>
     <p class="sub">Once it's up, you just use Docent, from wherever you are.</p>
     <div class="grid">
-      <div class="cell"><h3>Keeps coding without you</h3><p>The agent runs on the box, not your laptop. Close the lid, switch machines, come back later: the work kept going.</p></div>
-      <div class="cell"><h3>An A100 by default</h3><p><code>tapetum up</code> brings up an A100 40 GB. Want something smaller? <code>tapetum up l4</code>, or press <kbd>p</kbd> to choose by price.</p></div>
-      <div class="cell"><h3>Plain <code>docent</code>, any terminal</h3><p>tapetum writes Docent's agent file, so every shell uses the box. If the tunnel drops, Docent reopens it and starts the box first.</p></div>
+      <div class="cell"><h3>Keeps coding without you</h3><p>The agent runs in the sandbox, not on your laptop. Close the lid, switch machines, come back later: the work kept going.</p></div>
+      <div class="cell"><h3>Falls back to local</h3><p>If the sandbox can't answer, your local engine takes over with the same folders and conversations, and hands back when the cloud returns.</p></div>
+      <div class="cell"><h3>Plain <code>docent</code>, any terminal</h3><p>tapetum writes Docent's agent file, so every shell uses your boxes. After a reboot Docent reconnects on its own.</p></div>
       <div class="cell"><h3>A live dashboard</h3><p>Logs from the agent and tunnel, the steps of <code>up</code>, and small graphs of the box's CPU, GPU, memory and power.</p></div>
-      <div class="cell"><h3>Pause or remove</h3><p><code>stop</code> keeps the disk. <code>down</code> deletes everything, and only the sandboxes this machine created.</p></div>
+      <div class="cell"><h3>Wakes by itself</h3><p>Sandbox paused because credit ran out or the cloud paused it? It wakes the next time Docent asks for something.</p></div>
       <div class="cell"><h3>Local any time</h3><p><code>DOCENT_LOCAL=1 docent</code> runs Docent on your own machine once, without touching the box.</p></div>
     </div>
   </section>
 
-  <section>
-    <div class="label">Before you start</div>
-    <h2>Three things. One bill.</h2>
-    <div class="need">
-      <div><div class="label">01</div><b>Luxor CLI</b><p>Signed in. It runs the agent sandbox. <a href="https://app.luxor.ai">app.luxor.ai</a></p></div>
-      <div><div class="label">02</div><b>Docent</b><p>On this machine. <a href="https://smartloop.ai/docent/">smartloop.ai/docent</a></p></div>
-      <div><div class="label">03</div><b>Smartloop credit</b><p>Top up once; the GPU and everything else are on one bill.</p></div>
+
+  <section id="cost">
+    <div class="label">Cost</div>
+    <h2>Your large coding project,<br><span class="soft">one fixed hourly price.</span></h2>
+    <p class="sub">No per-token bill that grows with your codebase. You pay for the GPU by the hour, however much the agent reads, writes and retries, and only while it's on. It all bills to your Smartloop credit: plan credits first, then your wallet.</p>
+    <div class="grid">
+      <div class="cell"><h3>On when you need it</h3><p>The GPU bills only while it's up. <code>tapetum stop</code> pauses it, and stopped time costs only the kept disk. <code>tapetum up</code> picks up where you left off.</p></div>
+      <div class="cell"><h3>Spot by default</h3><p>The default A100 is Spot: cheaper, and if it's reclaimed the disk is kept. For long unattended runs, use <code>tapetum up a100-ondemand</code>.</p></div>
+      <div class="cell"><h3>The right size</h3><p>Smaller job? <code>tapetum up l4</code> for less, or press <kbd>p</kbd> to choose a GPU by price. Done for good? <code>tapetum down</code> and the bill stops.</p></div>
     </div>
   </section>
 
@@ -388,7 +400,7 @@
         <li><span class="dom">Zoology</span> A mirror-like layer behind the retina in the eyes of cats and many other night animals. It reflects light back through the eye for a second pass, which is how a cat sees in near-darkness, and why its eyes shine green or gold when a light finds them at night. <span class="also">In full <i>tapetum lucidum</i>, "bright carpet".</span>
           <p class="ex">“The cat stayed in the shadows; only the tapetum gave it away.”</p>
         </li>
-        <li class="ours"><span class="dom">Computing</span> The compute behind your <code>docent</code>: an A100 and an always-on agent sandbox that keep writing code while you're away. Out of sight, doing the heavy lifting.
+        <li class="ours"><span class="dom">Computing</span> Your private neo cloud behind <code>docent</code>: an A100 running large open models and an always-on agent sandbox that keep writing code while you're away. Out of sight, doing the heavy lifting.
           <p class="ex">“I closed my laptop at six; by morning tapetum had the tests passing.”</p>
         </li>
       </ol>
@@ -397,7 +409,7 @@
   </section>
 
   <footer>
-    <span>tapetum · <a href="https://smartloop.ai">Smartloop</a> · powered by <a href="https://app.luxor.ai">Luxor</a> and <a href="https://gpushed.dev">gpushed</a> · Apache-2.0</span>
+    <span>tapetum · <a href="https://smartloop.ai">Smartloop</a> · Apache-2.0</span>
     <span><a href="https://github.com/smartloop-labs/tapetum">GitHub</a> · <a href="https://github.com/smartloop-labs/tapetum#readme">Docs</a> · <a href="https://github.com/smartloop-labs/tapetum/releases">Releases</a></span>
   </footer>
 </div>
@@ -405,9 +417,9 @@
 <script>
   // Copy button
   document.querySelectorAll("button.copy").forEach((b) => b.addEventListener("click", async () => {
-    try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = "Copied"; }
-    catch { b.textContent = "Select"; }
-    setTimeout(() => (b.textContent = "Copy"), 1600);
+    try { await navigator.clipboard.writeText(b.dataset.copy); b.classList.add("done"); b.title = "Copied"; }
+    catch { b.title = "Select the command to copy it"; }
+    setTimeout(() => { b.classList.remove("done"); b.title = "Copy"; }, 1600);
   }));
 
   // Globe: a dotted sphere, three nodes, arcs with pulses running between them.
@@ -439,7 +451,7 @@
       p.push(isLand(lat, lon));
       pts.push(p);
     }
-    // your machine and the agent sandbox, then a GPU box in each gpushed region
+    // your machine and the agent sandbox, then a GPU box in each region
     const REGIONS = [
       ["us-west1", 45.6, -121.2], ["us-central1", 41.3, -95.9], ["us-east1", 33.2, -80.0],
       ["europe-west4", 53.4, 6.8], ["asia-east1", 24.1, 120.5], ["asia-southeast1", 1.35, 103.7],

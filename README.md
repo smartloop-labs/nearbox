@@ -75,6 +75,12 @@ so plain `docent` connects to it. If the proxy isn't running (after a reboot),
 Docent starts it again. Older Docent versions get a `docent` shim in
 `~/.local/bin` that does the same.
 
+The sandbox runs until you stop it or delete it. If it gets paused some other
+way (your credit ran out and you added more, or the cloud paused it), the proxy
+wakes it the next time Docent asks for something; until it is back, your local
+engine answers. One you paused with `tapetum stop` stays paused until
+`tapetum up`.
+
 - `DOCENT_LOCAL=1 docent` (`TAPETUM_LOCAL=1` for the shim): run local Docent once.
 - `TAPETUM_API`: another smartloop API (default `https://api.smartloop.ai`).
 - Sign-in and connection state live in `~/.config/tapetum/` (mode 600).

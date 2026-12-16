@@ -8,6 +8,9 @@
  *                    serve it on localhost:38540 for Docent
  *   tapetum status   what's running
  *   tapetum stop     pause the sandbox (the GPU box stops when idle)
+ *
+ * The sandbox runs until you stop it. If it is paused any other way, the
+ * proxy wakes it when Docent next asks for something (wakeSandbox).
  *   tapetum down     end the sandbox and its GPU box
  *
  * Usage: tsx src/cloud.ts <login|logout|up|status|stop|down|proxy [--detach]>
@@ -26,6 +29,8 @@ const API = (process.env.TAPETUM_API ?? "https://api.smartloop.ai").replace(/\/+
 const STATE = process.env.TAPETUM_STATE_DIR ?? join(homedir(), ".config", "tapetum");
 const AUTH_FILE = join(STATE, "auth.json");
 const CLOUD_FILE = join(STATE, "cloud.json");
+/** There while the sandbox is paused with `tapetum stop`: the proxy leaves it paused. */
+const STOPPED_FILE = join(STATE, "stopped");
 const PORT = Number(process.env.TAPETUM_AGENT_PORT ?? 38540);
 const CLIENT_ID = "tapetum";
 const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
@@ -70,7 +75,7 @@ function load<T>(file: string): T | null {
   }
 }
 
-class ApiError extends Error {
+export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
@@ -209,6 +214,7 @@ export async function getSandbox(): Promise<{ sandbox: Sandbox; box: { status: s
 
 async function up(): Promise<void> {
   const log = new BootLog(process.stdout, Date.now, process.env, "40min");
+  rmSync(STOPPED_FILE, { force: true });
   try {
     let cur = await getSandbox();
     if (!cur || cur.sandbox.status === "failed") {
@@ -218,6 +224,12 @@ async function up(): Promise<void> {
     } else if (cur.sandbox.status === "paused") {
       log.step("Waking your agent sandbox");
       await api("POST", "/v1/sandbox/resume", {});
+    } else if (cur.sandbox.status === "running") {
+      // Running as far as the API knows; if it was paused underneath, this
+      // wakes it. 409: it really is running.
+      await api("POST", "/v1/sandbox/resume", {}).catch((e) => {
+        if (!(e instanceof ApiError && e.status === 409)) throw e;
+      });
     }
 
     // Setup reports each step; a new box takes a few minutes.
@@ -250,6 +262,62 @@ async function up(): Promise<void> {
   log.stop();
 }
 
+/** What waking a sandbox needs; the tests give their own. */
+export interface WakeDeps {
+  get?: typeof getSandbox;
+  resume?: () => Promise<unknown>;
+  /** Paused with `tapetum stop`: left alone. */
+  stopped?: () => boolean;
+  say?: (line: string) => void;
+  pollMs?: number;
+  timeoutMs?: number;
+}
+
+/**
+ * Wake a sandbox that stopped answering, for the proxy: resume it when it is
+ * paused (out of credit and resumed later, paused from another computer, or
+ * by the cloud itself), wait for it to run, and give where it is now. Null
+ * when there is nothing to wake: none, a failed one, one really running, or
+ * one paused with `tapetum stop`.
+ */
+export async function wakeSandbox(deps: WakeDeps = {}): Promise<Cloud | null> {
+  const get = deps.get ?? getSandbox;
+  const resume = deps.resume ?? (() => api("POST", "/v1/sandbox/resume", {}));
+  const say = deps.say ?? (() => {});
+  if ((deps.stopped ?? (() => existsSync(STOPPED_FILE)))()) return null;
+  const cur = await get();
+  if (!cur || cur.sandbox.status === "failed") return null;
+  if (cur.sandbox.status !== "pending") {
+    // "running" too: the API may not know yet that it was paused. It answers
+    // 409 for one that runs.
+    try {
+      await resume();
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) return null;
+      if (e instanceof ApiError && e.status === 402) {
+        say(`your sandbox is paused and can't be woken: ${e.message}`);
+        return null;
+      }
+      throw e;
+    }
+    say(cur.sandbox.status === "paused" ? "your sandbox was paused: waking it" : "your sandbox stopped answering: waking it");
+  }
+  const deadline = Date.now() + (deps.timeoutMs ?? 40 * 60 * 1000);
+  for (;;) {
+    const sb = (await get())?.sandbox;
+    if (!sb || sb.status === "failed" || sb.status === "paused") {
+      say(`your sandbox didn't wake${sb?.error ? `: ${sb.error}` : sb ? ` (it is ${sb.status})` : " (it is gone)"}; try: tapetum up`);
+      return null;
+    }
+    if (sb.status === "running" && sb.preview_url && sb.agent_token) {
+      say("your sandbox is awake");
+      return { preview_url: sb.preview_url, agent_token: sb.agent_token };
+    }
+    if (Date.now() > deadline) throw new Error("timed out waiting for it");
+    await sleep(deps.pollMs ?? 3000);
+  }
+}
+
 /** What the local proxy says: down, or the agent's HTTP status and detail. */
 async function probe(): Promise<{ status: number; detail: string } | null> {
   try {
@@ -277,21 +345,51 @@ export async function healthy(): Promise<boolean> {
 // URL with the agent token (replacing any Authorization Docent sent), and the
 // answer streams back as it comes (SSE). A chat's conversation is copied in
 // before the turn and out after it (handoff.ts); a request the cloud doesn't
-// answer goes to the local engine instead, with Docent's own headers.
+// answer goes to the local engine instead, with Docent's own headers, while
+// the sandbox is woken (opts.wake) if it was paused.
 export function createProxy(cloud: Cloud, opts: ProxyOptions = {}): http.Server {
-  const target = new URL(cloud.preview_url);
-  const client = target.protocol === "http:" ? http : https;
-  const base = target.pathname.replace(/\/$/, "");
+  let target = new URL(cloud.preview_url);
+  let client: typeof http | typeof https = target.protocol === "http:" ? http : https;
+  let base = target.pathname.replace(/\/$/, "");
   const say = opts.say ?? ((l: string) => console.log(`[tapetum] ${l}`));
+
+  // One wake at a time, and a pause between them: a sandbox that can't be
+  // woken (no credit, really down) isn't asked again on every request.
+  let waking = false;
+  let nextWake = 0;
+  const wake = (path: string): boolean => {
+    // Health checks (Docent's, `tapetum status`) don't wake it: work does.
+    if (!opts.wake || /^\/health(\?|$)/.test(path)) return false;
+    if (waking) return true;
+    if (Date.now() < nextWake) return false;
+    waking = true;
+    opts
+      .wake()
+      .then((c) => {
+        if (!c) return;
+        cloud = c;
+        target = new URL(c.preview_url);
+        client = target.protocol === "http:" ? http : https;
+        base = target.pathname.replace(/\/$/, "");
+      })
+      .catch((e) => say(`couldn't wake your sandbox (${e instanceof Error ? e.message : e})`))
+      .finally(() => {
+        waking = false;
+        nextWake = Date.now() + (opts.wakeEveryMs ?? 30_000);
+      });
+    return true;
+  };
   const sync = opts.sync ?? new ConversationSync(apiRaw, say);
   const local = opts.localEngine ?? (() => localEngine(STATE, say));
   let handedOff = false;
 
   const toLocal = async (req: http.IncomingMessage, body: Buffer, res: http.ServerResponse, why: string) => {
+    const wakingIt = wake(req.url ?? "/");
     const port = await local();
     if (!port) {
       if (!res.headersSent) res.writeHead(502, { "content-type": "application/json" });
-      return res.end(JSON.stringify({ detail: `tapetum: can't reach your sandbox (${why}), and there is no local engine to hand off to; try: tapetum up` }));
+      const next = wakingIt ? "it is being woken, try again in a minute" : "try: tapetum up";
+      return res.end(JSON.stringify({ detail: `tapetum: can't reach your sandbox (${why}), and there is no local engine to hand off to; ${next}` }));
     }
     if (!handedOff) say(`your sandbox isn't answering (${why}): handed off to your local engine`);
     handedOff = true;
@@ -352,10 +450,20 @@ export interface ProxyOptions {
   say?: (line: string) => void;
   sync?: Pick<ConversationSync, "before" | "after">;
   localEngine?: () => Promise<number | null>;
+  /** Wakes a sandbox that isn't answering; resolves to where it is once it runs (wakeSandbox). */
+  wake?: () => Promise<Cloud | null>;
+  /** The least time between two wakes (30 s). */
+  wakeEveryMs?: number;
 }
 
 function serveProxy(cloud: Cloud): void {
-  createProxy(cloud).listen(PORT, "127.0.0.1", () => {
+  const say = (l: string) => console.log(`[tapetum] ${l}`);
+  const wake = async () => {
+    const c = await wakeSandbox({ say });
+    if (c) save(CLOUD_FILE, c);
+    return c;
+  };
+  createProxy(cloud, { say, wake }).listen(PORT, "127.0.0.1", () => {
     // Written once listening: a proxy that couldn't take the port leaves no pid.
     writeFileSync(join(STATE, "proxy.pid"), String(process.pid));
     console.log(`tapetum proxy on http://127.0.0.1:${PORT} -> ${new URL(cloud.preview_url).host}`);
@@ -486,11 +594,14 @@ async function main(): Promise<void> {
       return status();
     case "stop":
       await stopProxy();
+      // Paused on purpose: a proxy started later leaves it paused.
+      save(STOPPED_FILE, { at: new Date().toISOString() });
       await api("POST", "/v1/sandbox/pause", {});
       return console.log("Paused. Wake it with: tapetum up");
     case "down":
       await stopProxy();
       rmSync(CLOUD_FILE, { force: true });
+      rmSync(STOPPED_FILE, { force: true });
       try {
         await api("DELETE", "/v1/sandbox");
       } catch (e) {

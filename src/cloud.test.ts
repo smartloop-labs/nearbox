@@ -84,3 +84,115 @@ test("only tapetum's proxies and the local agent are stopped to free the port", 
   assert.ok(!replaceable("python3 -m http.server 38540"));
   assert.ok(!replaceable("/usr/sbin/nginx -g daemon off;"));
 });
+
+// ------------------------------------------------------------------ waking
+
+function sandboxes(...statuses: string[]) {
+  const calls = { get: 0, resume: 0 };
+  const get = async () => {
+    const status = statuses[Math.min(calls.get++, statuses.length - 1)];
+    const up = status === "running";
+    return {
+      sandbox: { id: "sb1", status, preview_url: up ? "https://38540-sb1.example.test" : null, agent_token: up ? "tok2" : undefined, progress: null, error: null },
+      box: null,
+    };
+  };
+  return { calls, get };
+}
+
+test("a paused sandbox is resumed and waited for", async () => {
+  const { wakeSandbox } = await import("./cloud.js");
+  const sb = sandboxes("paused", "pending", "pending", "running");
+  const said: string[] = [];
+  const cloud = await wakeSandbox({
+    get: sb.get,
+    resume: async () => void sb.calls.resume++,
+    stopped: () => false,
+    say: (l) => said.push(l),
+    pollMs: 1,
+  });
+  assert.deepEqual(cloud, { preview_url: "https://38540-sb1.example.test", agent_token: "tok2" });
+  assert.equal(sb.calls.resume, 1);
+  assert.deepEqual(said, ["your sandbox was paused: waking it", "your sandbox is awake"]);
+});
+
+test("a sandbox paused with tapetum stop, a running one and one out of credit are left as they are", async () => {
+  const { wakeSandbox, ApiError } = await import("./cloud.js");
+
+  // tapetum stop: not even asked about.
+  let sb = sandboxes("paused");
+  assert.equal(await wakeSandbox({ get: sb.get, resume: async () => void sb.calls.resume++, stopped: () => true }), null);
+  assert.deepEqual(sb.calls, { get: 0, resume: 0 });
+
+  // Running for the API and for the cloud: its 409 ends it.
+  sb = sandboxes("running");
+  const running = async () => {
+    sb.calls.resume++;
+    throw new ApiError(409, "The sandbox is running");
+  };
+  assert.equal(await wakeSandbox({ get: sb.get, resume: running, stopped: () => false }), null);
+  assert.deepEqual(sb.calls, { get: 1, resume: 1 });
+
+  // Out of credit: said, not retried here.
+  sb = sandboxes("paused");
+  const said: string[] = [];
+  const broke = async () => {
+    throw new ApiError(402, "Add at least $1 of credit to run a sandbox");
+  };
+  assert.equal(await wakeSandbox({ get: sb.get, resume: broke, stopped: () => false, say: (l) => said.push(l) }), null);
+  assert.match(said[0], /can't be woken: Add at least \$1/);
+
+  // None, or a failed one: nothing to wake.
+  assert.equal(await wakeSandbox({ get: async () => null, resume: running, stopped: () => false }), null);
+});
+
+test("a sandbox that runs for the API but was paused underneath is woken", async () => {
+  const { wakeSandbox } = await import("./cloud.js");
+  const sb = sandboxes("running", "pending", "running");
+  const said: string[] = [];
+  const cloud = await wakeSandbox({ get: sb.get, resume: async () => void sb.calls.resume++, stopped: () => false, say: (l) => said.push(l), pollMs: 1 });
+  assert.equal(cloud?.agent_token, "tok2");
+  assert.equal(said[0], "your sandbox stopped answering: waking it");
+});
+
+test("the proxy wakes a sandbox that doesn't answer, on work and not on health checks, and follows it", async () => {
+  const sb = await fakeSandbox();
+  let wakes = 0;
+  let woken: (() => void) | undefined;
+  const proxy = createProxy(
+    { preview_url: "http://127.0.0.1:1", agent_token: "tok" },
+    {
+      localEngine: async () => null,
+      say: () => {},
+      wakeEveryMs: 0,
+      wake: () => {
+        wakes++;
+        return new Promise((r) => (woken = () => r({ preview_url: sb.url, agent_token: "tok" })));
+      },
+    },
+  );
+  await new Promise<void>((r) => proxy.listen(0, "127.0.0.1", r));
+  const at = `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`;
+  try {
+    let r = await fetch(`${at}/health`);
+    assert.equal(r.status, 502);
+    assert.match(((await r.json()) as { detail: string }).detail, /tapetum up/);
+    assert.equal(wakes, 0);
+
+    r = await fetch(`${at}/v1/models`);
+    assert.equal(r.status, 502);
+    assert.match(((await r.json()) as { detail: string }).detail, /being woken/);
+    await fetch(`${at}/v1/models`); // one wake at a time
+    assert.equal(wakes, 1);
+
+    woken!();
+    await new Promise((res) => setTimeout(res, 10));
+    r = await fetch(`${at}/v1/models`);
+    assert.equal(r.status, 200);
+    assert.equal(sb.seen.path, "/v1/models");
+    assert.equal(wakes, 1);
+  } finally {
+    proxy.close();
+    sb.close();
+  }
+});

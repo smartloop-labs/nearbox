@@ -28,7 +28,7 @@ test("a model's state and row", () => {
   assert.equal(modelState({ ...qwen, is_accessible: false }).text, "locked");
   assert.equal(modelState({ ...qwen, enabled: false }).text, "disabled");
   assert.equal(modelState({ ...qwen, type: "remote" }).text, "cloud");
-  assert.deepEqual(modelRow(qwen), ["qwen3-27b ★", "local", "27B", "32K", "free", "available", "reasoning,vision"]);
+  assert.deepEqual(modelRow(qwen), ["qwen3-27b *", "local", "27B", "32K", "free", "available", "reasoning,vision"]);
   assert.equal(params({ ...qwen, param_size_b: 30, active_param_size_b: 3, param_size_estimated: true }), "~30B/3A");
   assert.equal(params({ ...qwen, param_size_b: 1.5 }), "1.5B");
 });
@@ -43,7 +43,7 @@ test("filter matches any cell, case ignored; ! inverts", () => {
 test("columns fit the width; the last takes the rest; long cells are cut", () => {
   const w = columnWidths(["NAME", "X"], [["abcdef", "1"]], 20);
   assert.deepEqual(w, [6, 12]);
-  assert.equal(layoutRow(["abcdefgh", "1"], [5, 3]), "abcd…  1");
+  assert.equal(layoutRow(["abcdefgh", "1"], [5, 3]), "abcd~  1");
 });
 
 test("describe lists every field, the description last", () => {

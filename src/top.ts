@@ -899,12 +899,18 @@ function title(name: string, scope?: string, count?: number, filter?: string): s
     (count != null ? fg(K.papaya, `[${count}]`) : "") + (filter ? " " + fg(K.sea, `</${filter}>`) : "");
 }
 
-/** A box `h` rows high, `W` wide, its title centered in the top border. */
-function frame(head: string, inner: string[], W: number, h: number, color = K.blue): string[] {
+/**
+ * A box `h` rows high, `W` wide, its title centered in the top border. A
+ * full-width box (`pin`) moves the cursor to the last column for its right
+ * border, so a character the terminal draws wider than counted can't push
+ * the border off.
+ */
+function frame(head: string, inner: string[], W: number, h: number, color = K.blue, pin = false): string[] {
+  const edge = pin ? `\x1b[${W}G` : "";
   const tw = vis(head) + 2;
   const left = Math.max(1, Math.floor((W - 2 - tw) / 2)), right = Math.max(0, W - 2 - tw - left);
   const out = [fg(color, "┌" + "─".repeat(left)) + " " + head + " " + fg(color, "─".repeat(right) + "┐")];
-  for (let i = 0; i < h - 2; i++) out.push(fg(color, "│") + fit(inner[i] ?? "", W - 2) + fg(color, "│"));
+  for (let i = 0; i < h - 2; i++) out.push(fg(color, "│") + fit(inner[i] ?? "", W - 2) + edge + fg(color, "│"));
   out.push(fg(color, "└" + "─".repeat(Math.max(0, W - 2)) + "┘"));
   return out;
 }
@@ -977,7 +983,7 @@ function promptBox(W: number): string[] {
   const inp = input!;
   const hint = inp.mode === ":" ? completion(inp.text) : "";
   const line = " " + fg(K.orange, inp.mode === ":" ? ":" : "/") + fg(K.white, inp.text) + band(K.white, K.black, hint ? hint[0] : " ") + dim(hint.slice(1));
-  return frame(inp.mode === ":" ? fg(K.aqua, "command") : fg(K.sea, "filter"), [line], W, 3, inp.mode === ":" ? K.aqua : K.sea);
+  return frame(inp.mode === ":" ? fg(K.aqua, "command") : fg(K.sea, "filter"), [line], W, 3, inp.mode === ":" ? K.aqua : K.sea, true);
 }
 
 function centered(lines: string[], w: number, h: number): string[] {
@@ -1004,7 +1010,7 @@ function modelsBody(w: number, h: number): { head: string; inner: string[] } {
   const rows = list.map((m) => {
     const r = modelRow(m), d = downloads.get(m.name);
     if (using === m.name && !d) r[5] = "switching…";
-    else if (d) r[5] = d.percent != null ? `↓ ${d.percent.toFixed(0)}%${d.status === "verifying" ? " verify" : ""}` : `↓ ${d.status}`;
+    else if (d) r[5] = d.percent != null ? `dl ${d.percent.toFixed(0)}%${d.status === "verifying" ? " verify" : ""}` : `dl ${d.status}`;
     return r;
   });
   const widths = columnWidths(MODEL_COLUMNS, rows, w - 2);
@@ -1131,7 +1137,7 @@ function render(): void {
   else if (v.kind === "plans") body = plansBody(w);
   else body = helpBody(v, h);
   if (confirming) dialog(body.inner, w, h);
-  out.push(...frame(body.head, body.inner, W, bodyH));
+  out.push(...frame(body.head, body.inner, W, bodyH, K.blue, true));
   out.length = Math.min(out.length, H - 1);
   out.push(crumbs(W));
   process.stdout.write("\x1b[H" + out.map((l) => l + "\x1b[K").join("\n"));

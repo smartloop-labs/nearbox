@@ -195,7 +195,7 @@ export const MODEL_COLUMNS = ["NAME", "TYPE", "PARAMS", "CTX", "ACCESS", "STATE"
 export function modelRow(m: Model): string[] {
   const type = m.type === "remote" ? "cloud" : m.cloud ? "local+cloud" : "local";
   return [
-    `${m.name}${m.recommended ? " ★" : ""}`,
+    `${m.name}${m.recommended ? " *" : ""}`, // ASCII: ★ is two columns in some terminals
     type,
     params(m),
     ctx(m.n_ctx ?? m.context_length),
@@ -232,7 +232,7 @@ export function layoutRow(cells: string[], widths: number[], gap = 2): string {
   return cells
     .map((c, i) => {
       const w = widths[i] ?? 0;
-      const t = c.length > w ? (w > 1 ? c.slice(0, w - 1) + "…" : c.slice(0, w)) : c;
+      const t = c.length > w ? (w > 1 ? c.slice(0, w - 1) + "~" : c.slice(0, w)) : c;
       return i === cells.length - 1 ? t : t.padEnd(w);
     })
     .join(" ".repeat(gap));

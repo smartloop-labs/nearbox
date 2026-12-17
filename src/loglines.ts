@@ -61,8 +61,15 @@ export function clean(line: string): string {
   return out;
 }
 
-/** Terminal cells a character takes: 2 for wide (CJK, emoji), 0 for combining marks. */
+/**
+ * Terminal cells a character takes: 2 for wide (CJK, emoji), 0 for combining
+ * marks. Symbols terminals disagree on (★ … ↓ ● ✔ ▶: East Asian "ambiguous"
+ * or emoji-capable) count as 2, so a row never overflows its line and wraps;
+ * where they draw as 1, a row is a cell short, which the box's pinned right
+ * border covers.
+ */
 export function cellWidth(cp: number): number {
+  if (cp === 0x2026 || (cp >= 0x2190 && cp <= 0x21ff) || (cp >= 0x25a0 && cp <= 0x25ff) || (cp >= 0x2600 && cp <= 0x27bf) || (cp >= 0x2b00 && cp <= 0x2bff)) return 2;
   if ((cp >= 0x300 && cp <= 0x36f) || (cp >= 0x200b && cp <= 0x200f) || (cp >= 0xfe00 && cp <= 0xfe0f)) return 0;
   if (
     (cp >= 0x1100 && cp <= 0x115f) || (cp >= 0x2e80 && cp <= 0xa4cf) || (cp >= 0xac00 && cp <= 0xd7a3) ||

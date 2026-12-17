@@ -58,7 +58,51 @@ tapetum down         # delete the sandbox and the GPU box
 | `tapetum status` | The sandbox, the GPU box, and whether this machine is connected. Also what `tapetum` with no command shows. |
 | `tapetum stop` | Pause: the sandbox pauses and the GPU box stops, disk kept. `tapetum up` resumes. |
 | `tapetum down` | Delete the sandbox, the GPU box and its disk, and point `docent` back at the local agent. Asks first; `-y` skips the prompt. |
+| `tapetum share [off]` | A public link to your agent's API, like ngrok's (see [Share links](#share-links)); `off` turns it off. |
 | `tapetum logout` | Forget the sign-in on this machine. |
+
+## The dashboard
+
+![t5m: the agent's models, its API and the GPU box, k9s-style](site/dashboard.svg)
+
+`tapetum` with no command (or `t5m`: t, five letters, m, as kubernetes is k8s) opens a k9s-style
+dashboard: your agent's models in a table, logs, and the agent's API URL,
+`http://localhost:38540` on this machine (the proxy adds the agent token, so
+any HTTP client can call it).
+
+### Share links
+
+`:share` in the dashboard (or `tapetum share`) makes a public link to your
+agent's API, like ngrok's: `https://api.smartloop.ai/v1/s/<random>`. Anyone
+with it can call your agent with no sign-in, e.g.
+`curl https://api.smartloop.ai/v1/s/<random>/v1/models`, billed to your
+account. `:share` again replaces it with a new one; `:unshare` (or
+`tapetum share off`) turns it off. A paused sandbox isn't woken from a link.
+
+| Key | Does |
+|---|---|
+| `↑`/`↓` `j`/`k` | select a model |
+| `a` | use it: docent's project switches to it and it's loaded onto the GPU (downloaded first if it isn't yet) |
+| `D` / `x` | download it onto the GPU box / cancel the download |
+| `d` / `Enter` | describe it: parameters, context, access, capabilities, state |
+| `l` | its logs (`0` there shows all logs) |
+| `/` | filter the table or the logs (`!x`: lines without x) |
+| `:` | a command: `models`, `logs`, `plans`, `use [model]`, `download [model]`, `share`, `unshare`, `skin [name]`, `up [plan]`, `stop`, `down`, `connect`, `login`, `help`, `q` |
+| `u` `s` `ctrl-d` | up, stop, down (asks first) |
+| `p` | pick the GPU plan for the next up |
+| `Esc` | back · `?` every key · `q` quit |
+
+### Skins
+
+Like k9s, the dashboard's colors come from a skin. `:skin` lists them and
+`:skin <name>` switches (remembered for next time); `TAPETUM_SKIN=<name> t5m`
+picks one for a run. tapetum ships `default` (pastel: NVIDIA's green,
+smartloop's lavender and pink), `k9s` (k9s's own colors), `mono` and `light`
+(for a light terminal). Your own go in `~/.config/tapetum/skins/<name>.yaml` (or `.json`):
+copy [`skins/default.yaml`](skins/default.yaml), which lists every key, and
+change what you like. Colors are W3C names (`dodgerblue`), `#rrggbb`, or
+`default` for the terminal's own; keys you leave out keep the default's. Edits
+to the skin in use show at once.
 
 ## How it works
 

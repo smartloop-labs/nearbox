@@ -25,3 +25,14 @@ test("a JSON log line reads as level, message and its fields", async () => {
   assert.equal(readable("-- Installing slp"), "-- Installing slp");
   assert.equal(readable("{not json"), "{not json");
 });
+
+test("a line is cleaned of what would move the cursor", async () => {
+  const { clean, width } = await import("./loglines.js");
+  assert.equal(clean("\x1b[1;32m  OK  \x1b[0m done"), "  OK   done");
+  assert.equal(clean("10%\r50%\r100% done\r"), "100% done");
+  assert.equal(clean("[setup] 10%\r100% done"), "[setup] 100% done");
+  assert.equal(clean("a\tb"), "a       b");
+  assert.equal(clean("\x1b]0;title\x07x\x07y"), "xy");
+  assert.equal(width("🚀 ok"), 5);
+  assert.equal(width("\x1b[31m日本\x1b[0m"), 4);
+});

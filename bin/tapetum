@@ -14,7 +14,7 @@
 #   tapetum login      sign in with your smartloop account (a code, as Docent's /login)
 #   tapetum up [plan]  start (or wake) your agent sandbox and GPU box (in the
 #                      dashboard in a terminal; TAPETUM_NO_TUI=1 for plain output), then plain
-#                      `docent` uses it; plan picks the GPU (a100 by default, e.g. l4)
+#                      `docent` uses it; plan picks the GPU, on demand (a100-ondemand by default, e.g. l4-ondemand)
 #   tapetum status     sandbox, GPU box and whether docent is connected
 #   tapetum stop       pause the sandbox (the GPU box stops when idle); docent local again
 #   tapetum down       end the sandbox and delete the GPU box and its disk
@@ -117,7 +117,7 @@ case "$cmd" in
   connect) cloud proxy --detach && install_shim ;;
   up)
     if [ -n "${1:-}" ]; then
-      [[ "$1" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "Usage: tapetum up [plan]   (e.g. a100, l4)" >&2; exit 1; }
+      [[ "$1" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "Usage: tapetum up [plan]   (e.g. a100-ondemand, l4-ondemand)" >&2; exit 1; }
       export TAPETUM_PLAN="$1"
     fi
     # In a terminal, up runs inside the dashboard (its steps above the logs);

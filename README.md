@@ -62,7 +62,9 @@ tapetum down         # delete the sandbox and the GPU box
 
 ## The dashboard
 
-`tapetum` with no command (or `t6m`, as kubernetes → k8s → k9s) opens a k9s-style
+![t5m: the agent's models, its API and the GPU box, k9s-style](site/dashboard.svg)
+
+`tapetum` with no command (or `t5m`: t, five letters, m, as kubernetes is k8s) opens a k9s-style
 dashboard: your agent's models in a table, logs, and the agent's API URL:
 `http://localhost:38540` on this machine (the proxy adds the agent token, so
 any HTTP client can call it), and the sandbox's own URL in the cloud, which
@@ -84,7 +86,7 @@ needs the agent token as a bearer token (it's in `~/.config/tapetum/cloud.json`)
 ### Skins
 
 Like k9s, the dashboard's colors come from a skin. `:skin` lists them and
-`:skin <name>` switches (remembered for next time); `TAPETUM_SKIN=<name> t6m`
+`:skin <name>` switches (remembered for next time); `TAPETUM_SKIN=<name> t5m`
 picks one for a run. tapetum ships `default` (pastel: NVIDIA's green,
 smartloop's lavender and pink), `k9s` (k9s's own colors), `mono` and `light`
 (for a light terminal). Your own go in `~/.config/tapetum/skins/<name>.yaml` (or `.json`):

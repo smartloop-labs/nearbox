@@ -21,7 +21,7 @@
   },
   "bin": {
     "tapetum": "bin/tapetum",
-    "t6m": "bin/tapetum"
+    "t5m": "bin/tapetum"
   },
   "license": "Apache-2.0"
 }

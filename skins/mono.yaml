@@ -1,5 +1,5 @@
 # Monochrome: the terminal's own colors, with gray for the quiet parts.
-t6m:
+t5m:
   logoColor: default
   logoMidColor: default
   logoEndColor: default

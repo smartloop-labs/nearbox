@@ -1,11 +1,11 @@
-# tapetum (t6m) default skin, in pastel: NVIDIA's green, smartloop's
+# tapetum (t5m) default skin, in pastel: NVIDIA's green, smartloop's
 # lavender, pink and pale blue. Copy it to ~/.config/tapetum/skins/<name>.yaml,
 # change what you like, then in the dashboard :skin <name> (remembered), or
-# TAPETUM_SKIN=<name> t6m. Colors: a W3C name (dodgerblue), #rrggbb or #rgb,
+# TAPETUM_SKIN=<name> t5m. Colors: a W3C name (dodgerblue), #rrggbb or #rgb,
 # or default (the terminal's own). Keys left out keep these colors; edits to
 # the skin in use show at once. The logo's blocks run logoColor → logoMidColor
 # → logoEndColor, left to right; logoShadowColor is its shadow strokes.
-t6m:
+t5m:
   logoColor: "#b5e07a"
   logoMidColor: "#cabdff"
   logoEndColor: "#f9a8d4"

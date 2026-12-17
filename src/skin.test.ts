@@ -15,19 +15,19 @@ test("colors: W3C names, hex, default", () => {
 });
 
 test("the YAML of a skin: nested maps, comments, quotes", () => {
-  assert.deepEqual(parseYaml("# c\nt6m:\n  info:\n    labelColor: orange # why\n  logoColor: '#ff0000'\n"), {
-    t6m: { info: { labelColor: "orange" }, logoColor: "#ff0000" },
+  assert.deepEqual(parseYaml("# c\nt5m:\n  info:\n    labelColor: orange # why\n  logoColor: '#ff0000'\n"), {
+    t5m: { info: { labelColor: "orange" }, logoColor: "#ff0000" },
   });
-  assert.throws(() => parseYaml("t6m:\n  - a\n"), /line 2/);
+  assert.throws(() => parseYaml("t5m:\n  - a\n"), /line 2/);
 });
 
 test("a skin overrides what it names; the rest stays default; stray keys are reported", () => {
-  const { skin, unknown } = skinFrom("t6m:\n  frame:\n    borderColor: red\n  menu:\n    keyColour: blue\n", "red");
+  const { skin, unknown } = skinFrom("t5m:\n  frame:\n    borderColor: red\n  menu:\n    keyColour: blue\n", "red");
   assert.deepEqual(skin.border, [255, 0, 0]);
   assert.deepEqual(skin.menuKey, defaultSkin().menuKey);
-  assert.deepEqual(unknown, ["t6m.menu.keyColour"]);
-  assert.deepEqual(skinFrom('{"t6m":{"logoColor":"default"}}', "j").skin.logo, undefined);
-  assert.throws(() => skinFrom("t6m:\n  logoColor: nope\n", "x"), /t6m.logoColor: unknown color/);
+  assert.deepEqual(unknown, ["t5m.menu.keyColour"]);
+  assert.deepEqual(skinFrom('{"t5m":{"logoColor":"default"}}', "j").skin.logo, undefined);
+  assert.throws(() => skinFrom("t5m:\n  logoColor: nope\n", "x"), /t5m.logoColor: unknown color/);
 });
 
 test("the shipped skins load cleanly, and default.yaml is the default", () => {

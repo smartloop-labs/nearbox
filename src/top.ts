@@ -1,9 +1,9 @@
 /**
- * tapetum's dashboard (t6m), laid out like k9s.
+ * tapetum's dashboard (t5m), laid out like k9s.
  *
  *   header   context, sandbox / GPU box state and the agent's API (local,
  *            through the proxy, and remote) at the left; the key hints of the
- *            view in the middle; the t6m logo at the right
+ *            view in the middle; the t5m logo at the right
  *   body     one view in a titled box, the views stacked (Esc goes back one,
  *            the breadcrumbs at the bottom show the stack):
  *              models    the agent's models (↑/↓ j/k select, d/Enter describe,
@@ -20,7 +20,7 @@
  * local proxy (GET /v1/models and /v1/models/workspace, every 15 s, only
  * while the sandbox runs). Plain ANSI, no dependencies.
  *
- * `tapetum` (or `t6m`) with no arguments in a terminal opens this. Keys run
+ * `tapetum` (or `t5m`) with no arguments in a terminal opens this. Keys run
  * the tapetum commands, their output going to the logs:
  *   u up · s stop · ctrl-d down (asks y/N) · L login · i sign the agent in
  *   r reconnect docent · p plans · : a command (models, logs, plans, up [plan],
@@ -74,9 +74,9 @@ let wrap = true;
 /** The newest output line of the running command, shown in the header. */
 let cmdLine = "";
 
-let sandbox = { id: "-", status: "checking…", progress: "", url: "" };
+let sandbox = { id: "-", status: "checking...", progress: "", url: "" };
 let box = { plan: "-", status: "-", gpu: "" };
-let proxy = "checking…";
+let proxy = "checking...";
 let signedOut = false;
 
 // ---------------------------------------------------------------- sources
@@ -96,7 +96,7 @@ async function sampleSandbox(): Promise<void> {
     // Every change of state goes to the logs too, so what happened stays
     // readable after the header has moved on.
     if (next.id !== sandbox.id && next.id !== "-") log(`[sandbox] ${next.id}: ${next.status}`);
-    else if (next.status !== sandbox.status && sandbox.status !== "checking…") log(`[sandbox] ${next.status}`);
+    else if (next.status !== sandbox.status && sandbox.status !== "checking...") log(`[sandbox] ${next.status}`);
     if (next.progress && next.progress !== sandbox.progress) log(`[${/^GPU box/.test(next.progress) ? "box" : "sandbox"}] ${next.progress}`);
     if (nextBox.status !== box.status && nextBox.status !== "-") log(`[box] ${nextBox.plan} ${nextBox.status}`);
     sandbox = next;
@@ -188,7 +188,7 @@ const HEALTH_CHECK = /GET \/health\b.*\b200\b/;
 /** Until the first logs arrive, what the logs are waiting on. */
 function preparingLogs(): string | undefined {
   if (Object.keys(seen).length) return undefined;
-  if (sandbox.status === "checking…") return "preparing logs… checking your sandbox";
+  if (sandbox.status === "checking...") return "preparing logs… checking your sandbox";
   if (sandbox.status === "pending") return `preparing logs… ${sandbox.progress || "your sandbox is starting"}`;
   if (sandbox.status === "running") return "preparing logs… asking your sandbox";
   return undefined;
@@ -287,7 +287,7 @@ async function startLogin(): Promise<void> {
     log(`[tapetum] ✔ signed in${email ? ` as ${email}` : ""}`);
     flash = "signed in";
     signedOut = false;
-    sandbox.status = "checking…";
+    sandbox.status = "checking...";
   } catch (e) {
     if (abort.signal.aborted || login !== me) return;
     log(`[tapetum] ✘ sign-in failed: ${e instanceof Error ? e.message : String(e)} (L tries again)`);
@@ -889,19 +889,21 @@ function menu(): [string, string][] {
 const API_HOST = (() => { try { return new URL(process.env.TAPETUM_API ?? "https://api.smartloop.ai").host; } catch { return "?"; } })();
 
 /**
- * t6m (tapetum → t5m, one up as kubernetes → k8s → k9s), in the 90s BBS
+ * t5m (tapetum: t, five letters, m; as kubernetes is k8s), in the 90s BBS
  * "ANSI Shadow" letters: the blocks in a gradient across the logo, the
  * shadow strokes in their own color (skin: logoColor → logoMidColor →
  * logoEndColor, logoShadowColor).
  */
 const LOGO_BIG = [
-  "████████╗ ██████╗ ███╗   ███╗",
-  "╚══██╔══╝██╔════╝ ████╗ ████║",
-  "   ██║   ███████╗ ██╔████╔██║",
-  "   ██║   ██╔═══██╗██║╚██╔╝██║",
-  "   ██║   ╚██████╔╝██║ ╚═╝ ██║",
-  "   ╚═╝    ╚═════╝ ╚═╝     ╚═╝",
-];
+  // The ANSI Shadow 5 is drawn as its S: this one has a shorter middle bar
+  // and a rounded bowl, so it reads as a 5.
+  "████████╗ ███████╗ ███╗   ███╗",
+  "╚══██╔══╝ ██╔════╝ ████╗ ████║",
+  "   ██║    ██████╗  ██╔████╔██║",
+  "   ██║    ╚════██╗ ██║╚██╔╝██║",
+  "   ██║    ██████╔╝ ██║ ╚═╝ ██║",
+  "   ╚═╝    ╚═════╝  ╚═╝     ╚═╝",
+]
 const logoWidth = (l: string[]) => Math.max(...l.map((r) => [...r].length));
 
 /** A logo row painted: blocks by the gradient, the rest in the shadow color. */
@@ -930,7 +932,7 @@ function header(W: number): string[] {
     L("API", fg(S.value, `http://localhost:${PORT}`) + "  " + (proxy.startsWith("up") ? fg(S.ok, proxy) : fg(sandbox.status === "running" ? S.bad : S.off, proxy))),
     L("Remote", sandbox.url ? fg(S.value, sandbox.url) : dim("-")),
     L("Plan", fg(S.value, plan) + dim("  for the next up")),
-    running ? L("Running", fg(S.warn, `● ${running.name}`) + dim(cmdLine ? `  ${cmdLine}` : "")) : L("t6m Rev", fg(S.value, `v${VERSION}`)),
+    running ? L("Running", fg(S.warn, `● ${running.name}`) + dim(cmdLine ? `  ${cmdLine}` : "")) : L("t5m Rev", fg(S.value, `v${VERSION}`)),
   ];
   // The logo at the far right, as k9s has its own; it goes only on a very
   // narrow terminal.
@@ -956,7 +958,9 @@ function header(W: number): string[] {
     let mid = "";
     for (let ci = 0; ci < fitCols; ci++) mid += fit(cols[ci][r]?.[0] ?? "", colW[ci]);
     const mark = logoW ? paintLogo(logo[r] ?? "", LOGO_W) + " " : "";
-    return fit(l, LW - 1) + " " + fit(mid, MW) + mark;
+    // The hints and the logo at fixed columns (a cursor move), so a symbol a
+    // terminal draws narrower or wider than counted can't shift them.
+    return fit(l, LW - 1) + " " + (MW ? `\x1b[${LW + 1}G` + fit(mid, MW) : "") + (logoW ? `\x1b[${W - logoW + 1}G` + mark : "");
   });
 }
 

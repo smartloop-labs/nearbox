@@ -22,6 +22,8 @@ export type Color = RGB | undefined;
 /** Every role a skin colors, with its place in the manifest. */
 export const ROLES = {
   logo: "t6m.logoColor",
+  logoEnd: "t6m.logoEndColor",
+  logoShadow: "t6m.logoShadowColor",
   label: "t6m.info.labelColor",
   value: "t6m.info.valueColor",
   menuKey: "t6m.menu.keyColor",
@@ -71,9 +73,9 @@ export const ROLES = {
 export type Role = keyof typeof ROLES;
 export type Skin = Record<Role, Color> & { name: string };
 
-/** The default skin: k9s's own colors. */
+/** The default skin: k9s's own colors, and a 90s neon logo. */
 const DEFAULTS: Record<Role, string> = {
-  logo: "orange", label: "orange", value: "white",
+  logo: "deeppink", logoEnd: "aqua", logoShadow: "mediumpurple", label: "orange", value: "white",
   menuKey: "dodgerblue", menuNumKey: "fuchsia", menuDesc: "lightslategray",
   border: "dodgerblue", title: "aqua", scope: "fuchsia", counter: "papayawhip", filter: "seagreen",
   crumbFg: "black", crumbBg: "aqua", crumbActiveBg: "orange", flash: "orange",

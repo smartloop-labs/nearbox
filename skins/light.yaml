@@ -1,6 +1,8 @@
 # For a light terminal background: darker colors that read on white.
 t6m:
-  logoColor: darkorange
+  logoColor: darkviolet
+  logoEndColor: teal
+  logoShadowColor: slategray
   info:
     labelColor: chocolate
     valueColor: black

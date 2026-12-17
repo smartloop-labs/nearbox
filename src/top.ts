@@ -888,8 +888,21 @@ function menu(): [string, string][] {
 
 const API_HOST = (() => { try { return new URL(process.env.TAPETUM_API ?? "https://api.smartloop.ai").host; } catch { return "?"; } })();
 
-/** t6m, in figlet's big font (tapetum → t5m → t6m, as kubernetes → k8s → k9s). */
-const LOGO = [
+/**
+ * t6m (tapetum → t5m, one up as kubernetes → k8s → k9s), in the 90s BBS
+ * "ANSI Shadow" letters: the blocks in a gradient across the logo, the
+ * shadow strokes in their own color (skin: logoColor → logoEndColor,
+ * logoShadowColor). A smaller one where the header has less room.
+ */
+const LOGO_BIG = [
+  "████████╗ ██████╗ ███╗   ███╗",
+  "╚══██╔══╝██╔════╝ ████╗ ████║",
+  "   ██║   ███████╗ ██╔████╔██║",
+  "   ██║   ██╔═══██╗██║╚██╔╝██║",
+  "   ██║   ╚██████╔╝██║ ╚═╝ ██║",
+  "   ╚═╝    ╚═════╝ ╚═╝     ╚═╝",
+];
+const LOGO_SMALL = [
   "  _      __               ",
   " | |    / /               ",
   " | |_  / /_    _ __ ___   ",
@@ -897,7 +910,15 @@ const LOGO = [
   " | |_ | (_) | | | | | | | ",
   "  \\__| \\___/  |_| |_| |_| ",
 ];
-const LOGO_W = Math.max(...LOGO.map((l) => l.length));
+const logoWidth = (l: string[]) => Math.max(...l.map((r) => [...r].length));
+
+/** A logo row painted: blocks by the gradient, the rest in the shadow color. */
+function paintLogo(row: string, width: number): string {
+  const mix = (a: Color, b: Color, t: number): Color =>
+    a && b ? (a.map((v, k) => Math.round(v + (b[k] - v) * t)) as [number, number, number]) : a ?? b;
+  return [...row.padEnd(width)].map((ch, x) =>
+    ch === " " ? ch : /[█▀▄▌▐]/.test(ch) ? fg(mix(S.logo, S.logoEnd, x / Math.max(1, width - 1)), ch) : fg(S.logoShadow, ch)).join("");
+}
 
 /** The header: info at the left, key hints in the middle, GPU graphs at the right. */
 function header(W: number): string[] {
@@ -918,7 +939,8 @@ function header(W: number): string[] {
   ];
   // The logo at the far right, as k9s has its own; it goes only on a very
   // narrow terminal.
-  const logo = W >= 70 ? LOGO : [];
+  const logo = W >= 120 ? LOGO_BIG : W >= 70 ? LOGO_SMALL : [];
+  const LOGO_W = logo.length ? logoWidth(logo) : 0;
   const logoW = logo.length ? LOGO_W + 1 : 0;
   // As wide as the info needs (the URLs whole), leaving one column of hints.
   const LW = Math.max(30, Math.min(Math.max(...left.map(vis)) + 2, W - logoW - 22));
@@ -934,7 +956,7 @@ function header(W: number): string[] {
   return left.map((l, r) => {
     let mid = "";
     for (let ci = 0; ci < fitCols; ci++) mid += fit(cols[ci][r]?.[0] ?? "", colW[ci]);
-    const mark = logoW ? fg(S.logo, bold((logo[r] ?? "").padEnd(LOGO_W))) + " " : "";
+    const mark = logoW ? paintLogo(logo[r] ?? "", LOGO_W) + " " : "";
     return fit(l, LW - 1) + " " + fit(mid, MW) + mark;
   });
 }
@@ -1106,8 +1128,10 @@ function render(): void {
 }
 
 // ---------------------------------------------------------------- main
-process.stdout.write("\x1b[?1049h\x1b[?25l"); // alt screen, hide cursor
-const restore = () => process.stdout.write("\x1b[?25h\x1b[?1049l");
+// Alt screen, hide the cursor, no autowrap: a row a terminal draws wider than
+// counted is clipped at the edge rather than wrapping and pushing the screen down.
+process.stdout.write("\x1b[?1049h\x1b[?25l\x1b[?7l");
+const restore = () => process.stdout.write("\x1b[?7h\x1b[?25h\x1b[?1049l");
 process.on("exit", restore);
 process.on("SIGINT", () => onKey("q"));
 process.on("exit", () => running?.child.kill());

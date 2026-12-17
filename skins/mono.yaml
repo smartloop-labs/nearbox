@@ -1,6 +1,8 @@
 # Monochrome: the terminal's own colors, with gray for the quiet parts.
 t6m:
   logoColor: default
+  logoEndColor: default
+  logoShadowColor: gray
   info:
     labelColor: gray
     valueColor: default

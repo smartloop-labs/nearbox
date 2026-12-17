@@ -4,7 +4,9 @@
 # Colors: a W3C name (dodgerblue), #rrggbb or #rgb, or default (the
 # terminal's own). Keys left out keep these colors. Edits show at once.
 t6m:
-  logoColor: orange
+  logoColor: deeppink       # the logo's blocks, a gradient from this
+  logoEndColor: aqua    # to this, left to right
+  logoShadowColor: mediumpurple # its shadow strokes
   info:
     labelColor: orange
     valueColor: white

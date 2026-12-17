@@ -82,7 +82,7 @@
 <text x="1108.0" y="80.0" fill="#8f86b8" xml:space="preserve" textLength="8.4" lengthAdjust="spacingAndGlyphs">║</text>
 <text x="16.0" y="98.0" fill="#cabdff" xml:space="preserve" textLength="75.6" lengthAdjust="spacingAndGlyphs">API:     </text>
 <text x="100.0" y="98.0" fill="#f5f3ff" xml:space="preserve" textLength="184.8" lengthAdjust="spacingAndGlyphs">http://localhost:38540</text>
-<text x="301.6" y="98.0" fill="#b5e07a" xml:space="preserve" textLength="67.2" lengthAdjust="spacingAndGlyphs">up  2 ms</text>
+<text x="301.6" y="98.0" fill="#b5e07a" xml:space="preserve" textLength="67.2" lengthAdjust="spacingAndGlyphs">up  5 ms</text>
 <text x="671.2" y="98.0" fill="#b5e07a" xml:space="preserve" textLength="25.2" lengthAdjust="spacingAndGlyphs">&lt;d&gt;</text>
 <text x="704.8" y="98.0" fill="#9ca3af" xml:space="preserve" textLength="67.2" lengthAdjust="spacingAndGlyphs">Describe</text>
 <rect x="889.6" y="85.0" width="8.7" height="18.3" fill="#b9d996"/>
@@ -101,8 +101,8 @@
 <rect x="1091.2" y="85.0" width="8.7" height="18.3" fill="#f3abda"/>
 <rect x="1099.6" y="85.0" width="8.7" height="18.3" fill="#f6a9d7"/>
 <text x="1108.0" y="98.0" fill="#8f86b8" xml:space="preserve" textLength="8.4" lengthAdjust="spacingAndGlyphs">║</text>
-<text x="16.0" y="116.0" fill="#cabdff" xml:space="preserve" textLength="75.6" lengthAdjust="spacingAndGlyphs">Remote:  </text>
-<text x="100.0" y="116.0" fill="#f5f3ff" xml:space="preserve" textLength="352.8" lengthAdjust="spacingAndGlyphs">https://38540-sbx7f3a.preview.smartloop.ai</text>
+<text x="16.0" y="116.0" fill="#cabdff" xml:space="preserve" textLength="75.6" lengthAdjust="spacingAndGlyphs">Share:   </text>
+<text x="100.0" y="116.0" fill="#b5e07a" xml:space="preserve" textLength="520.8" lengthAdjust="spacingAndGlyphs">https://api.smartloop.ai/v1/s/k3V9qXw2bN7rT4mZp8sYc1dFh6gJ0aLe</text>
 <text x="671.2" y="116.0" fill="#b5e07a" xml:space="preserve" textLength="25.2" lengthAdjust="spacingAndGlyphs">&lt;l&gt;</text>
 <text x="704.8" y="116.0" fill="#9ca3af" xml:space="preserve" textLength="33.6" lengthAdjust="spacingAndGlyphs">Logs</text>
 <rect x="889.6" y="103.0" width="8.7" height="18.3" fill="#b9d996"/>

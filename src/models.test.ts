@@ -66,6 +66,8 @@ test(": commands", () => {
   assert.deepEqual(parseCommand("up l4"), { kind: "run", name: "up", args: ["l4"] });
   assert.deepEqual(parseCommand("q!"), { kind: "quit", force: true });
   assert.deepEqual(parseCommand("use qwen3-27b"), { kind: "model", action: "use", name: "qwen3-27b" });
+  assert.deepEqual(parseCommand("share"), { kind: "share", off: false });
+  assert.deepEqual(parseCommand("unshare"), { kind: "share", off: true });
   assert.deepEqual(parseCommand("skin mono"), { kind: "skin", name: "mono" });
   assert.deepEqual(parseCommand("dl"), { kind: "model", action: "download", name: undefined });
   assert.deepEqual(parseCommand("nope"), { kind: "unknown", text: "nope" });

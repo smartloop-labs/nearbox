@@ -49,8 +49,20 @@ export interface Sandbox {
   plan?: string;
   preview_url: string | null;
   agent_token?: string;
+  /** Its public share link (/v1/s/<id>), when it's shared. */
+  share_url?: string | null;
   progress: string | null;
   error: string | null;
+}
+
+/**
+ * Make (or replace) the sandbox's share link, like ngrok's: anyone with it
+ * reaches the agent's API, no sign-in. With `off`, turn it off. The link, or
+ * null.
+ */
+export async function share(off = false): Promise<string | null> {
+  const r = await api<{ share_url: string | null }>(off ? "DELETE" : "POST", "/v1/sandbox/share");
+  return r.share_url;
 }
 
 /** An error already shown to the user (as a [FAILED] line). */
@@ -608,6 +620,13 @@ async function main(): Promise<void> {
         if (!(e instanceof ApiError && e.status === 404)) throw e;
       }
       return console.log("Your agent sandbox and its GPU box are being removed.");
+    case "share": {
+      const off = args[0] === "off";
+      const url = await share(off);
+      if (off) return console.log("Share link turned off.");
+      console.log(url);
+      return console.error("Anyone with this link can use your agent (billed to you). A new one: tapetum share; off: tapetum share off");
+    }
     case "proxy": {
       const cloud = load<Cloud>(CLOUD_FILE);
       if (!cloud) throw new Error("no sandbox to connect to; run: tapetum up");
@@ -615,7 +634,7 @@ async function main(): Promise<void> {
       return serveProxy(cloud);
     }
     default:
-      console.error("Usage: tsx src/cloud.ts <login|logout|up|status|stop|down|proxy [--detach]>");
+      console.error("Usage: tsx src/cloud.ts <login|logout|up|status|stop|down|share [off]|proxy [--detach]>");
       process.exit(2);
   }
 }

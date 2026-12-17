@@ -31,6 +31,7 @@ import { existsSync, readFileSync, unwatchFile, watchFile } from "node:fs";
 import { join } from "node:path";
 import { api, deviceLogin, getSandbox, healthy, share, type DeviceCode } from "./cloud.js";
 import { cellWidth, clean, newLines, readable, width } from "./loglines.js";
+import { splitKeys } from "./keys.js";
 import {
   agent, cancelDownload, columnWidths, completion, currentProject, describeModel, downloadModel, fetchModels,
   filterRows, layoutRow, logMatchesModel, MODEL_COLUMNS, modelRow, modelState, needsDownload, parseCommand,
@@ -554,7 +555,15 @@ function startDownload(m: Model | undefined): void {
   if (!m) { flash = "no model selected"; return; }
   if (!needsDownload(m)) { flash = m.downloaded ? `${m.name} is already downloaded` : `${m.name} runs in the cloud: nothing to download`; return; }
   if (m.is_accessible === false) { flash = `${m.name} isn't on your plan`; return; }
-  void download(m);
+  if (!proxy.startsWith("up")) { flash = "the agent isn't connected yet: wait for the sandbox (r reconnects)"; return; }
+  void (async () => {
+    // For the agent's current project, as docent's picker does: without one
+    // the agent registers the model for every project and reloads its main
+    // model. `a` then switches to it.
+    const p = await currentProject(AGENT).catch(() => undefined);
+    if (await download(m, p?.id)) flash = `${m.name} downloaded: a uses it`;
+    render();
+  })();
 }
 
 async function stopDownload(m: Model | undefined): Promise<void> {
@@ -1162,7 +1171,8 @@ process.on("SIGINT", () => onKey("q"));
 process.on("exit", () => running?.child.kill());
 if (process.stdin.isTTY) {
   process.stdin.setRawMode(true);
-  process.stdin.on("data", (d) => onKey(d.toString()));
+  // A read can hold several keys (fast typing, a paste, ssh): one at a time.
+  process.stdin.on("data", (d) => { for (const k of splitKeys(d.toString())) onKey(k); });
 }
 
 log("[tapetum] logs and GPU stats come from your sandbox through api.smartloop.ai, every few seconds");

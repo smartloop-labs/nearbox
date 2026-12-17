@@ -892,7 +892,7 @@ const API_HOST = (() => { try { return new URL(process.env.TAPETUM_API ?? "https
  * t6m (tapetum → t5m, one up as kubernetes → k8s → k9s), in the 90s BBS
  * "ANSI Shadow" letters: the blocks in a gradient across the logo, the
  * shadow strokes in their own color (skin: logoColor → logoMidColor →
- * logoEndColor, logoShadowColor). In half blocks where the header has less room.
+ * logoEndColor, logoShadowColor).
  */
 const LOGO_BIG = [
   "████████╗ ██████╗ ███╗   ███╗",
@@ -901,13 +901,6 @@ const LOGO_BIG = [
   "   ██║   ██╔═══██╗██║╚██╔╝██║",
   "   ██║   ╚██████╔╝██║ ╚═╝ ██║",
   "   ╚═╝    ╚═════╝ ╚═╝     ╚═╝",
-];
-// The same letters in half blocks, three rows, as slp's own banner draws
-// its name: blocks too, so the gradient runs the same.
-const LOGO_SMALL = [
-  "▀█▀ █▀▀ █▀▄▀█",
-  " █  █▀█ █ ▀ █",
-  " ▀  ▀▀▀ ▀   ▀",
 ];
 const logoWidth = (l: string[]) => Math.max(...l.map((r) => [...r].length));
 
@@ -941,12 +934,15 @@ function header(W: number): string[] {
   ];
   // The logo at the far right, as k9s has its own; it goes only on a very
   // narrow terminal.
-  const logo = W >= 120 ? LOGO_BIG : W >= 70 ? LOGO_SMALL : [];
+  // Always the one logo: on a narrow window the hints give way first; it
+  // goes only when it can't fit beside the info at all.
+  const logo = W >= 62 ? LOGO_BIG : [];
   const LOGO_W = logo.length ? logoWidth(logo) : 0;
   const logoW = logo.length ? LOGO_W + 1 : 0;
-  // A fixed width, room for the sandbox's URL whole, leaving one column of
-  // hints: sized by what arrives, it jumped when the URL came in.
-  const LW = Math.max(30, Math.min(78, W - logoW - 22));
+  // A fixed width, not sized by what arrives: it jumped when the URL came in.
+  // The info first (the URLs whole), then the logo; the hints get what's left
+  // (and are all under ? anyway).
+  const LW = Math.max(30, Math.min(78, W - logoW));
   const rightW = logoW;
   const MW = Math.max(0, W - LW - rightW);
   // The hints in columns of six, as many columns as fit.

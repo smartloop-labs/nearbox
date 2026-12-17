@@ -1206,7 +1206,10 @@ function render(): void {
   out.push(...frame(body.head, body.inner, W, bodyH, S.border, true));
   out.length = Math.min(out.length, H - 1);
   out.push(crumbs(W));
-  process.stdout.write("\x1b[H" + out.map((l) => l + "\x1b[K").join("\n"));
+  // Clear each row before drawing it, not after: with autowrap off the cursor
+  // stays on the last column once a full-width row is drawn, and an erase
+  // there would take the box's right border with it.
+  process.stdout.write("\x1b[H" + out.map((l) => "\x1b[2K" + l).join("\n"));
 }
 
 // ---------------------------------------------------------------- main

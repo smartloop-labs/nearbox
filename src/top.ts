@@ -960,7 +960,7 @@ function header(W: number): string[] {
     L("API", fg(S.value, `http://localhost:${PORT}`) + "  " + (proxy.startsWith("up") ? fg(S.ok, proxy) : fg(sandbox.status === "running" ? S.bad : S.off, proxy))),
     // The public link, when there is one (:share); the sandbox's own URL
     // answers only with the agent token, so it isn't shown.
-    L("Share", sandbox.share ? fg(S.ok, sandbox.share) : dim(":share makes a public link")),
+    L("Share", sandbox.share ? fg(S.ok, sandbox.share) : dim("none yet: type :share and Enter for a public link")),
     L("Plan", fg(S.value, plan) + dim("  for the next up")),
     running ? L("Running", fg(S.warn, `● ${running.name}`) + dim(cmdLine ? `  ${cmdLine}` : "")) : L("t5m Rev", fg(S.value, `v${VERSION}`)),
   ];

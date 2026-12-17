@@ -29,7 +29,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, readFileSync, unwatchFile, watchFile } from "node:fs";
 import { join } from "node:path";
-import { api, deviceLogin, getSandbox, healthy, openSandbox, share, type DeviceCode } from "./cloud.js";
+import { api, deviceLogin, getSandbox, healthy, newUrl, openSandbox, share, type DeviceCode } from "./cloud.js";
 import { cellWidth, clean, newLines, readable, width } from "./loglines.js";
 import { splitKeys } from "./keys.js";
 import {
@@ -75,7 +75,7 @@ let wrap = true;
 /** The newest output line of the running command, shown in the header. */
 let cmdLine = "";
 
-let sandbox = { id: "-", status: "checking...", progress: "", url: "", share: "", open: false };
+let sandbox = { id: "-", status: "checking...", progress: "", url: "", address: "", share: "", open: false };
 let box = { plan: "-", status: "-", gpu: "" };
 let proxy = "checking...";
 let signedOut = false;
@@ -91,8 +91,8 @@ async function sampleSandbox(): Promise<void> {
   try {
     const cur = await getSandbox();
     signedOut = false;
-    if (!cur) { sandbox = { id: "-", status: "none", progress: "", url: "", share: "", open: false }; box = { plan: "-", status: "-", gpu: box.gpu }; return; }
-    const next = { id: cur.sandbox.id, status: cur.sandbox.status, progress: cur.sandbox.progress ?? cur.sandbox.error ?? "", url: cur.sandbox.preview_url ?? "", share: cur.sandbox.share_url ?? "", open: cur.sandbox.open === true };
+    if (!cur) { sandbox = { id: "-", status: "none", progress: "", url: "", address: "", share: "", open: false }; box = { plan: "-", status: "-", gpu: box.gpu }; return; }
+    const next = { id: cur.sandbox.id, status: cur.sandbox.status, progress: cur.sandbox.progress ?? cur.sandbox.error ?? "", url: cur.sandbox.preview_url ?? "", address: cur.sandbox.url ?? "", share: cur.sandbox.share_url ?? "", open: cur.sandbox.open === true };
     const nextBox = { plan: cur.box?.plan ?? cur.sandbox.plan ?? "-", status: cur.box?.status ?? "-", gpu: box.gpu };
     // Every change of state goes to the logs too, so what happened stays
     // readable after the header has moved on.
@@ -682,6 +682,21 @@ async function shareLink(off: boolean): Promise<void> {
   render();
 }
 
+/** A new address for the sandbox; the old one stops answering. */
+async function newAddress(): Promise<void> {
+  try {
+    const url = await newUrl();
+    if (url) sandbox.address = url;
+    log(url ? `[tapetum] ✔ new address: ${url} (the old one no longer answers)` : "[tapetum] new address saved: the sandbox answers at it once it has started");
+    flash = url ? "new address: in the header" : "new address saved";
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    log(`[tapetum] ✘ newurl: ${msg}`);
+    flash = `newurl: ${msg}`;
+  }
+  render();
+}
+
 function quit(force: boolean): void {
   if (running && !force) { flash = `'${running.name}' is running: Q (or :q!) stops it and quits`; return; }
   running?.child.kill();
@@ -712,6 +727,9 @@ function exec(cmd: Command | undefined): void {
     case "signin": void signAgentIn(); break;
     case "share":
       void shareLink(cmd.off);
+      break;
+    case "newurl":
+      void newAddress();
       break;
     case "open":
       void setOpen(cmd.open);
@@ -982,9 +1000,12 @@ function header(W: number): string[] {
     // The agent's API: on this machine through the proxy (it adds the
     // token), and in the cloud, where a call needs the agent token.
     L("API", fg(S.value, `http://localhost:${PORT}`) + "  " + (proxy.startsWith("up") ? fg(S.ok, proxy) : fg(sandbox.status === "running" ? S.bad : S.off, proxy))),
-    // The sandbox's own URL: callers need the agent token (bearer), which the
-    // local proxy and a share link add for them.
-    L("Remote", sandbox.url ? fg(S.value, sandbox.url) + (sandbox.open ? fg(S.warn, "  open") : "") : dim("-")),
+    // The account's own address (<hash>.smartloop.ai, no token, from any
+    // machine); until it has one, the sandbox's preview URL, which needs the
+    // agent token (the local proxy and a share link add it) unless opened.
+    sandbox.address
+      ? L("URL", fg(S.value, sandbox.address))
+      : L("Remote", sandbox.url ? fg(S.value, sandbox.url) + (sandbox.open ? fg(S.warn, "  open") : "") : dim("-")),
     // The public link, when there is one (:share).
     L("Share", sandbox.share ? fg(S.ok, sandbox.share) : dim("none: :share makes one")),
     L("Plan", fg(S.value, plan) + dim("  for the next up")),
@@ -1128,10 +1149,11 @@ function helpBody(v: View, h: number): { head: string; inner: string[] } {
     ["MODELS", [["j/k ↑/↓", "select a model"], ["a", "use it: docent's project switches to it (downloads first if needed)"],
       ["D", "download it onto the GPU box"], ["x", "cancel its download"], ["d, enter", "describe it"], ["l", "its logs (0 there: all logs)"], ["/", "filter (!x: not x)"], ["ctrl-r", "refresh"]]],
     ["SANDBOX", [["u", "up: sandbox → GPU box → agent"], ["s", "stop (pause; disk kept)"], ["ctrl-d", "down: delete it all (asks)"], ["p", "pick the GPU plan"], ["L", "sign in"], ["i", "sign the agent in (web search)"], ["r", "reconnect docent"]]],
-    ["GENERAL", [[":", "command: models logs plans use download skin share unshare open close up [plan] stop down connect login signin help q q!"],
+    ["GENERAL", [[":", "command: models logs plans use download skin share unshare newurl open close up [plan] stop down connect login signin help q q!"],
       [":skin", "list the skins; :skin <name> switches (saved); edits to a skin file show at once"],
       ["Remote", "the sandbox's own URL: call it with the agent token (tapetum token), or :open it"],
       [":open", "let the Remote URL answer without the agent token (a browser can open it); :close needs it again"],
+      [":newurl", "a new address for your sandbox (the URL row, <hash>.smartloop.ai); the old one stops answering"],
       [":share", "a public link to your agent's API, like ngrok's (again: a new one); :unshare turns it off"], ["esc", "back"], ["?", "this help"], ["q", "quit"]]],
   ];
   const inner: string[] = [];

@@ -61,6 +61,7 @@ tapetum down         # delete the sandbox and the GPU box
 | `tapetum open [off]` | Let the sandbox's own URL (the dashboard's Remote row) answer without the agent token, e.g. in a browser; anyone who learns the address can use your agent. `off` needs the token again. Also `:open` / `:close` in the dashboard. |
 | `tapetum token` | The agent token, for calling the sandbox's own URL (the dashboard's Remote row): `curl -H "Authorization: Bearer $(tapetum token)" <url>/health`. |
 | `tapetum share [off]` | A public link to your agent's API, like ngrok's (see [Share links](#share-links)); `off` turns it off. |
+| `tapetum url [new]` | Your sandbox's own address, `https://<hash>.smartloop.ai` (see [Your address](#your-address)); `new` makes a new one. |
 | `tapetum logout` | Forget the sign-in on this machine. |
 
 ## The dashboard
@@ -71,6 +72,16 @@ tapetum down         # delete the sandbox and the GPU box
 dashboard: your agent's models in a table, logs, and the agent's API URL,
 `http://localhost:38540` on this machine (the proxy adds the agent token, so
 any HTTP client can call it).
+
+### Your address
+
+Your sandbox has its own address, `https://<hash>.smartloop.ai`, shown in the
+dashboard's URL row (or `tapetum url`). It needs no token: start the sandbox
+on one machine and point Docent, or any HTTP client, at the address from
+another. The hash is made from your account, so the address stays the same
+from one sandbox to the next. Anyone who has it can use your agent while the
+sandbox runs (billed to you): `:newurl` (or `tapetum url new`) makes a new
+one, and the old one stops answering. A paused sandbox doesn't answer.
 
 ### Share links
 
@@ -89,7 +100,7 @@ account. `:share` again replaces it with a new one; `:unshare` (or
 | `d` / `Enter` | describe it: parameters, context, access, capabilities, state |
 | `l` | its logs (`0` there shows all logs) |
 | `/` | filter the table or the logs (`!x`: lines without x) |
-| `:` | a command: `models`, `logs`, `plans`, `use [model]`, `download [model]`, `share`, `unshare`, `skin [name]`, `up [plan]`, `stop`, `down`, `connect`, `login`, `help`, `q` |
+| `:` | a command: `models`, `logs`, `plans`, `use [model]`, `download [model]`, `share`, `unshare`, `newurl`, `skin [name]`, `up [plan]`, `stop`, `down`, `connect`, `login`, `help`, `q` |
 | `u` `s` `ctrl-d` | up, stop, down (asks first) |
 | `p` | pick the GPU plan for the next up |
 | `Esc` | back · `?` every key · `q` quit |

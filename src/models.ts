@@ -293,6 +293,7 @@ export type Command =
   | { kind: "model"; action: "use" | "download"; name?: string }
   | { kind: "skin"; name?: string }
   | { kind: "share"; off: boolean }
+  | { kind: "open"; open: boolean }
   | { kind: "quit"; force: boolean }
   | { kind: "unknown"; text: string };
 
@@ -303,7 +304,7 @@ const VIEWS: Record<string, "models" | "plans" | "logs" | "help"> = {
   help: "help", "?": "help", h: "help",
 };
 /** Every command name, for completion. */
-export const COMMANDS = ["models", "plans", "logs", "help", "use", "download", "skin", "share", "unshare", "up", "stop", "down", "connect", "login", "signin", "quit"];
+export const COMMANDS = ["models", "plans", "logs", "help", "use", "download", "skin", "share", "unshare", "open", "close", "up", "stop", "down", "connect", "login", "signin", "quit"];
 
 export function parseCommand(text: string): Command | undefined {
   const [word = "", ...args] = text.trim().replace(/^:/, "").split(/\s+/).filter(Boolean);
@@ -316,6 +317,8 @@ export function parseCommand(text: string): Command | undefined {
   if (w === "signin" || w === "sign-in") return { kind: "signin" };
   if (w === "share") return { kind: "share", off: args[0] === "off" };
   if (w === "unshare") return { kind: "share", off: true };
+  if (w === "open") return { kind: "open", open: args[0] !== "off" };
+  if (w === "close") return { kind: "open", open: false };
   if (w === "skin" || w === "skins") return { kind: "skin", name: args[0] };
   if (w === "use" || w === "download" || w === "dl") return { kind: "model", action: w === "use" ? "use" : "download", name: args[0] };
   if (w === "q" || w === "quit" || w === "exit") return { kind: "quit", force: false };

@@ -7,9 +7,10 @@
 # in a cloud sandbox next to a GPU box, both run and billed by your smartloop
 # account. Nothing else to install or sign in to.
 #
-#   tapetum            the dashboard: sandbox, GPU box, live GPU/CPU graphs and
-#                      logs; keys u up, s stop, d down, p plan, q quit
-#                      (piped, or with `tapetum status`: the status)
+#   tapetum            the dashboard, k9s-style (also `t6m`, as k8s → k9s): your
+#                      agent's models (d describe, l logs, / filter), live GPU
+#                      graphs, logs; u up, s stop, ctrl-d down, p plan, : command,
+#                      ? help, q quit (piped, or `tapetum status`: the status)
 #   tapetum login      sign in with your smartloop account (a code, as Docent's /login)
 #   tapetum up [plan]  start (or wake) your agent sandbox and GPU box (in the
 #                      dashboard in a terminal; TAPETUM_NO_TUI=1 for plain output), then plain
@@ -87,6 +88,7 @@ install_shim() {
   printf 'TAPETUM_DIR=%q\nREAL_DOCENT=%q\nTAPETUM_AGENT_PORT=%q\n' "$DIR" "$real" "$PORT" > "$STATE/docent.env"
   install -m755 "$DIR/bin/docent-shim" "$SHIM"
   ln -sf "$DIR/bin/tapetum" "$HOME/.local/bin/tapetum"
+  ln -sf "$DIR/bin/tapetum" "$HOME/.local/bin/t6m"
   hash -r 2>/dev/null || true
   ok "Pointed docent at your cloud agent"
 }

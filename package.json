@@ -1,6 +1,6 @@
 {
   "name": "tapetum",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "description": "Local AI, without the hardware: Docent on your machine, its agent in a cloud sandbox next to a GPU box, run and billed by your smartloop account",
@@ -20,7 +20,8 @@
     "typescript": "^5.7.0"
   },
   "bin": {
-    "tapetum": "bin/tapetum"
+    "tapetum": "bin/tapetum",
+    "t6m": "bin/tapetum"
   },
   "license": "Apache-2.0"
 }

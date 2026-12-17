@@ -60,6 +60,22 @@ tapetum down         # delete the sandbox and the GPU box
 | `tapetum down` | Delete the sandbox, the GPU box and its disk, and point `docent` back at the local agent. Asks first; `-y` skips the prompt. |
 | `tapetum logout` | Forget the sign-in on this machine. |
 
+## The dashboard
+
+`tapetum` with no command (or `t6m`, as k8s → k9s) opens a k9s-style
+dashboard: your agent's models in a table, the GPU box's live graphs, and logs.
+
+| Key | Does |
+|---|---|
+| `↑`/`↓` `j`/`k` | select a model |
+| `d` / `Enter` | describe it: parameters, context, access, capabilities, state |
+| `l` | its logs (`0` there shows all logs) |
+| `/` | filter the table or the logs (`!x`: lines without x) |
+| `:` | a command: `models`, `logs`, `plans`, `up [plan]`, `stop`, `down`, `connect`, `login`, `help`, `q` |
+| `u` `s` `ctrl-d` | up, stop, down (asks first) |
+| `p` | pick the GPU plan for the next up |
+| `Esc` | back · `?` every key · `q` quit |
+
 ## How it works
 
 `tapetum up` asks api.smartloop.ai for an agent sandbox. The API creates it,

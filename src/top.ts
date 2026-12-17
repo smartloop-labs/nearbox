@@ -1,27 +1,40 @@
 /**
- * tapetum's dashboard: one screen.
+ * tapetum's dashboard (t6m), laid out like k9s.
  *
- *   header   sandbox / GPU box / local proxy state; at its right, one-line
- *            braille graphs of the box's CPU, GPU util, VRAM and power
- *   logs     the rest of the screen: the sandbox's setup, agent, tunnel and
- *            gate logs, the box's model host log, and tapetum command output
- *            (↑/↓ j/k PgUp/PgDn g/G scroll)
+ *   header   context, sandbox / GPU box / proxy state at the left; the key
+ *            hints of the view in the middle; one-line braille graphs of the
+ *            box's CPU, GPU util, VRAM and power at the right
+ *   body     one view in a titled box, the views stacked (Esc goes back one,
+ *            the breadcrumbs at the bottom show the stack):
+ *              models    the agent's models (↑/↓ j/k select, d/Enter describe,
+ *                        l logs, / filter, ctrl-r refresh)
+ *              describe  every field of one model (l its logs)
+ *              logs      the sandbox's setup, agent, tunnel and gate logs, the
+ *                        box's model host log and tapetum command output; of a
+ *                        model: the lines naming it (0 toggles all)
+ *              plans     the GPU plan for the next up (Enter, 1-9)
+ *              help      every key
  *
- * Everything comes from api.smartloop.ai (GET /v1/sandbox and
- * /v1/sandbox/telemetry, every 2 s): nothing runs on this machine but tapetum.
- * Plain ANSI, no dependencies.
+ * Sandbox state and logs come from api.smartloop.ai (GET /v1/sandbox and
+ * /v1/sandbox/telemetry, every 3 s); the models from the agent through the
+ * local proxy (GET /v1/models and /v1/models/workspace, every 15 s, only
+ * while the sandbox runs). Plain ANSI, no dependencies.
  *
- * `tapetum` with no arguments in a terminal opens this. Keys run the tapetum
- * commands, their output going to the logs:
- *   u up · s stop · d down (asks y/N) · L login (the code and link in a panel,
- *   right here; Esc cancels) · i sign the agent in · r reconnect docent
- *   p pick the GPU plan for up (↑/↓ or j/k, Enter, Esc) · q quit
+ * `tapetum` (or `t6m`) with no arguments in a terminal opens this. Keys run
+ * the tapetum commands, their output going to the logs:
+ *   u up · s stop · ctrl-d down (asks y/N) · L login · i sign the agent in
+ *   r reconnect docent · p plans · : a command (models, logs, plans, up [plan],
+ *   stop, down, connect, login, signin, help, q, q!) · ? help · q quit
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { api, deviceLogin, getSandbox, healthy, type DeviceCode } from "./cloud.js";
 import { newLines, readable } from "./loglines.js";
+import {
+  columnWidths, completion, describeModel, fetchModels, filterRows, layoutRow, logMatchesModel,
+  MODEL_COLUMNS, modelRow, modelState, parseCommand, type Command, type Model,
+} from "./models.js";
 
 const PORT = Number(process.env.TAPETUM_AGENT_PORT ?? 38540);
 const HISTORY = 120; // two samples per braille column of the mini graphs
@@ -40,11 +53,25 @@ const logs: string[] = [];
 const log = (line: string) => {
   logs.push(line);
   if (logs.length > LOG_KEEP) logs.shift();
-  // Scrolled back in the log view: keep the same lines on screen.
-  else if (logView.back > 0) logView.back++;
+  // Scrolled back in a logs view: keep the same lines on screen.
+  else for (const v of stack) if (v.kind === "logs" && v.back > 0 && lineInView(line, v)) v.back++;
 };
-/** The log scroll: `back` lines up from the newest; 0 follows new lines. */
-const logView = { back: 0 };
+
+// ---------------------------------------------------------------- views
+/**
+ * k9s-style views, stacked: Esc goes back one, the breadcrumbs show the
+ * stack. `back` is the scroll: lines up from the newest in logs, lines down
+ * from the top in describe.
+ */
+type ViewKind = "models" | "describe" | "logs" | "plans" | "help";
+interface View { kind: ViewKind; model?: string; back: number; all?: boolean }
+const stack: View[] = [{ kind: "models", back: 0 }];
+const cur = () => stack[stack.length - 1];
+/** The `/` filter of each filterable view. */
+const filters = { models: "", logs: "" };
+/** A `:` command or `/` filter being typed. */
+let input: { mode: ":" | "/"; text: string } | undefined;
+let wrap = true;
 /** The newest output line of the running command, shown in the header. */
 let cmdLine = "";
 
@@ -225,8 +252,8 @@ let plans: Plan[] = [
   { name: "a100-ondemand", gpu: "A100 40 GB", price: "", stopped: "", status: "" },
 ];
 let plan = process.env.TAPETUM_PLAN || "a100";
-/** The plan picker (p): the highlighted row while it's open. */
-let picker: { idx: number } | undefined;
+/** The highlighted row of the Plans view. */
+let planSel = 0;
 /** Plans that can't be created yet ("coming soon") can't be picked. */
 const selectable = (p: Plan) => !/coming soon/i.test(p.status);
 
@@ -290,8 +317,9 @@ function cancelLogin(): void {
 let confirming = false;
 let flash = "";
 
-function runCommand(name: string, args: string[] = []): void {
-  if (running) { flash = `'${running.name}' is still running`; return; }
+/** Run a tapetum command, its output to the logs; false when another is running. */
+function runCommand(name: string, args: string[] = []): boolean {
+  if (running) { flash = `'${running.name}' is still running`; return false; }
   if (name === "up") args = [plan];
   log(`[tapetum] ▶ tapetum ${[name, ...args].join(" ")}`);
   const child = spawn("bash", [TAPETUM, name, ...args], {
@@ -325,90 +353,7 @@ function runCommand(name: string, args: string[] = []): void {
     }
     void sampleSandbox();
   });
-}
-
-function onKey(k: string): void {
-  flash = "";
-  if (splash?.result && k === "\x1b") { splash = undefined; render(); return; }
-  if (picker) { onPickerKey(k); render(); return; }
-  if (login) {
-    if (k === "\x1b" || k === "q" || k === "L") cancelLogin();
-    else if (k === "\x03") process.exit(0);
-    render();
-    return;
-  }
-  if (!confirming && onLogKey(k)) { render(); return; }
-  if (confirming) {
-    confirming = false;
-    if (k === "y" || k === "Y") runCommand("down", ["-y"]);
-    else flash = "down cancelled";
-    return;
-  }
-  switch (k) {
-    case "q": case "\x03":
-      if (running) { flash = `'${running.name}' is running: press Q to stop it and quit`; return; }
-      process.exit(0);
-    case "Q": running?.child.kill(); process.exit(0);
-    case "u": runCommand("up"); break;
-    case "s": runCommand("stop"); break;
-    case "L":
-      if (running) { flash = `'${running.name}' is still running`; return; }
-      void startLogin();
-      break;
-    case "i": void signAgentIn(); break;
-    case "r": runCommand("connect"); break;
-    case "d":
-      if (running) { flash = `'${running.name}' is still running`; return; }
-      confirming = true; break;
-    case "p":
-      if (running) { flash = "plan applies to the next up; wait for the current command"; return; }
-      picker = { idx: Math.max(0, plans.findIndex((p) => p.name === plan)) };
-      void loadPlans(); // fresh prices and availability
-      break;
-  }
-  render();
-}
-
-/** Scroll keys of the logs; false hands the key on to the commands (u, s, d, …). */
-function onLogKey(k: string): boolean {
-  const page = Math.max(1, (process.stdout.rows || 30) - 7);
-  const maxBack = Math.max(0, logs.length - page);
-  const v = logView;
-  switch (k) {
-    case "\x1b[A": case "k": v.back = Math.min(maxBack, v.back + 1); return true;
-    case "\x1b[B": case "j": v.back = Math.max(0, v.back - 1); return true;
-    case "\x1b[5~": case "b": v.back = Math.min(maxBack, v.back + page); return true;
-    case "\x1b[6~": case " ": v.back = Math.max(0, v.back - page); return true;
-    case "g": v.back = maxBack; return true;
-    case "G": v.back = 0; return true;
-    default: return false;
-  }
-}
-
-function onPickerKey(k: string): void {
-  const move = (d: number) => {
-    // Skip rows that can't be picked; stay put if there are none that way.
-    for (let i = picker!.idx + d; i >= 0 && i < plans.length; i += d) {
-      if (selectable(plans[i])) { picker!.idx = i; return; }
-    }
-  };
-  switch (k) {
-    case "\x1b[A": case "k": move(-1); break;
-    case "\x1b[B": case "j": move(1); break;
-    case "\r": case "\n": case " ": {
-      const p = plans[picker!.idx];
-      if (p && selectable(p)) { plan = p.name; flash = `plan for the next up: ${plan}`; }
-      picker = undefined;
-      break;
-    }
-    case "\x1b": case "q": case "p": picker = undefined; break;
-    case "\x03": process.exit(0);
-    default:
-      // 1-9 jump to that row and pick it.
-      if (/^[1-9]$/.test(k) && plans[Number(k) - 1] && selectable(plans[Number(k) - 1])) {
-        plan = plans[Number(k) - 1].name; flash = `plan for the next up: ${plan}`; picker = undefined;
-      }
-  }
+  return true;
 }
 
 // ---------------------------------------------------------------- render
@@ -564,96 +509,503 @@ function renderLogin(out: string[], W: number): void {
   out.push("  " + c(33, spin) + " " + dim(`waiting for the confirmation · expires in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`));
 }
 
-function renderPicker(out: string[], W: number): void {
-  out.push("");
-  out.push("  " + bold("GPU plan for the next up") + dim("   ↑/↓ or j/k move · Enter pick · 1-9 quick pick · Esc cancel"));
-  out.push("");
-  const nw = Math.max(4, ...plans.map((p) => p.name.length));
-  const gw = Math.max(3, ...plans.map((p) => p.gpu.length));
-  out.push(dim(`       ${"PLAN".padEnd(nw)}  ${"GPU".padEnd(gw)}  ${"PER HOUR".padStart(8)}  ${"STOPPED".padStart(7)}  STATUS`));
-  plans.forEach((p, i) => {
-    const cur = p.name === plan ? c(36, "●") : " ";
-    const num = i < 9 ? `${i + 1}` : " ";
-    const row = `${p.name.padEnd(nw)}  ${p.gpu.padEnd(gw)}  ${p.price.padStart(8)}  ${p.stopped.padStart(7)}  ${p.status}`;
-    const text = row.slice(0, Math.max(10, W - 8));
-    if (i === picker!.idx) out.push(` ${c(36, "▶")} ${cur}${dim(num)} ${c(7, ` ${text} `)}`);
-    else out.push(`   ${cur}${dim(num)}  ${selectable(p) ? text : dim(text)}`);
-  });
-  out.push("");
-  out.push(dim("  Spot is cheaper but can be stopped at any time (disk kept); -ondemand isn't."));
-  if (!plans.some((p) => p.price)) out.push(dim("  (prices not available yet)"));
-}
+// ---------------------------------------------------------------- models
+let models: Model[] = [];
+let modelsLoaded = false;
+let modelsNote = "";
+let modelsAt = 0;
+let modelsBusy = false;
+/** The highlighted row of the Models view, and its model (kept across refreshes and filters). */
+let modelSel = 0;
+let selName = "";
+
+const shownModels = () => filterRows(models, modelRow, filters.models);
+const selectedModel = (): Model | undefined => shownModels()[modelSel];
 
 /**
- * The bottom bar: every shortcut as `[k] label` on a full-width band, with the
- * flash message or scroll state at its right.
+ * The agent's models, through the local proxy, every 15 s (or now, with
+ * force). Only while the sandbox runs: asking a paused one would wake it.
  */
-function shortcutBar(W: number): string {
-  const BG = "\x1b[48;5;236m", KEY = "\x1b[1;36m", OFF = "\x1b[22;39m";
-  const keys: [string, string][] = [["u", "up"], ["s", "stop"], ["d", "down"], ["L", "login"], ["i", "agent sign-in"], ["r", "reconnect"],
-    ["p", `gpu: ${plan}`], ["↑↓", "scroll"], ["q", "quit"]];
-  let left = "", len = 0;
-  for (const [k, label] of keys) {
-    const piece = ` [${k}] ${label} `;
-    if (len + piece.length > W) break;
-    left += ` ${KEY}[${k}]${OFF} ${label} `; len += piece.length;
+async function sampleModels(force = false): Promise<void> {
+  if (modelsBusy || sandbox.status !== "running" || !proxy.startsWith("up")) return;
+  if (!force && Date.now() - modelsAt < 15_000) return;
+  modelsBusy = true;
+  modelsAt = Date.now();
+  try {
+    models = await fetchModels(`http://127.0.0.1:${PORT}`, AbortSignal.timeout(20_000));
+    modelsLoaded = true;
+    modelsNote = "";
+    const i = shownModels().findIndex((m) => m.name === selName);
+    modelSel = i >= 0 ? i : Math.min(modelSel, Math.max(0, shownModels().length - 1));
+  } catch (e) {
+    modelsNote = e instanceof Error ? e.message : String(e);
+  } finally {
+    modelsBusy = false;
+    render();
   }
-  const note = flash || (logView.back ? `${logView.back} lines back · G follow` : "");
-  const right = note && len + note.length + 2 <= W ? `\x1b[33m${note}\x1b[39m ` : "";
-  const gap = Math.max(0, W - len - (right ? note.length + 1 : 0));
-  return BG + left + " ".repeat(gap) + right + "\x1b[0m";
+}
+
+function selectModel(i: number): void {
+  const list = shownModels();
+  modelSel = Math.max(0, Math.min(list.length - 1, i));
+  selName = list[modelSel]?.name ?? selName;
+}
+
+/** Whether a log line shows in a logs view: its model (unless all), then its filter. */
+function lineInView(l: string, v: View): boolean {
+  if (v.model && !v.all && !logMatchesModel(l, models.find((m) => m.name === v.model) ?? { name: v.model, model_id: "" })) return false;
+  return !filters.logs || filterRows([l], (x) => [x], filters.logs).length > 0;
+}
+
+// ---------------------------------------------------------------- keys
+function open(kind: ViewKind, model?: string): void {
+  const v = cur();
+  if (v.kind === kind && v.model === model) return;
+  // The same kind again replaces it rather than stacking up.
+  if (v.kind === kind) stack.pop();
+  if (kind === "plans") {
+    planSel = Math.max(0, plans.findIndex((p) => p.name === plan));
+    void loadPlans(); // fresh prices and availability
+  }
+  stack.push({ kind, model, back: 0 });
+}
+
+function goBack(): void {
+  if (stack.length > 1) stack.pop();
+  else if (filters.models) { filters.models = ""; selectModel(shownModels().findIndex((m) => m.name === selName)); }
+}
+
+/** Up, with its steps above the logs. */
+function startUp(): void {
+  if (!runCommand("up")) return;
+  stack.length = 1;
+  open("logs");
+}
+
+function askDown(): void {
+  if (running) { flash = `'${running.name}' is still running`; return; }
+  confirming = true;
+}
+
+function quit(force: boolean): void {
+  if (running && !force) { flash = `'${running.name}' is running: Q (or :q!) stops it and quits`; return; }
+  running?.child.kill();
+  process.exit(0);
+}
+
+function exec(cmd: Command | undefined): void {
+  if (!cmd) return;
+  switch (cmd.kind) {
+    case "view":
+      if (cmd.view === "models") stack.length = 1;
+      else if (cmd.view === "logs") { stack.length = 1; open("logs"); }
+      else open(cmd.view);
+      break;
+    case "run":
+      if (cmd.name === "down") askDown();
+      else if (cmd.name === "up") {
+        const p = cmd.args[0];
+        if (p && !/^[a-z0-9][a-z0-9-]*$/.test(p)) { flash = `not a plan: ${p}`; return; }
+        if (p) plan = p;
+        startUp();
+      } else runCommand(cmd.name);
+      break;
+    case "login":
+      if (running) { flash = `'${running.name}' is still running`; return; }
+      void startLogin();
+      break;
+    case "signin": void signAgentIn(); break;
+    case "quit": quit(cmd.force); break;
+    case "unknown": flash = `unknown command '${cmd.text}' (? lists them)`; break;
+  }
+}
+
+function onKey(k: string): void {
+  if (input) { onInputKey(k); render(); return; }
+  flash = "";
+  if (confirming) {
+    confirming = false;
+    if (k === "y" || k === "Y") runCommand("down", ["-y"]);
+    else flash = "down cancelled";
+    render();
+    return;
+  }
+  if (login) {
+    if (k === "\x1b" || k === "q" || k === "L") cancelLogin();
+    else if (k === "\x03") process.exit(0);
+    render();
+    return;
+  }
+  if (k === "\x1b" && splash?.result) { splash = undefined; render(); return; }
+  if (!onViewKey(k)) {
+    switch (k) {
+      case ":": input = { mode: ":", text: "" }; break;
+      case "/":
+        if (cur().kind === "models" || cur().kind === "logs") input = { mode: "/", text: "" };
+        else flash = "nothing to filter here";
+        break;
+      case "?": open("help"); break;
+      case "\x1b": goBack(); break;
+      case "q": case "\x03": quit(false); break;
+      case "Q": quit(true); break;
+      case "u": startUp(); break;
+      case "s": runCommand("stop"); break;
+      case "\x04": askDown(); break; // ctrl-d, as k9s deletes
+      case "L": exec({ kind: "login" }); break;
+      case "i": void signAgentIn(); break;
+      case "r": runCommand("connect"); break;
+      case "\x12": modelsNote = ""; void sampleModels(true); flash = "refreshing models"; break; // ctrl-r
+      case "p":
+        if (running) { flash = "plan applies to the next up; wait for the current command"; break; }
+        open("plans");
+        break;
+    }
+  }
+  render();
+}
+
+/** A `:` command or `/` filter being typed; a `/` filter applies as it's typed. */
+function onInputKey(k: string): void {
+  const inp = input!;
+  const key = cur().kind === "logs" ? "logs" : "models";
+  const apply = () => {
+    if (inp.mode !== "/") return;
+    filters[key] = inp.text;
+    if (key === "models") selectModel(0);
+    else cur().back = 0;
+  };
+  if (k === "\x1b") { if (inp.mode === "/") { inp.text = ""; apply(); } input = undefined; return; }
+  if (k === "\x03") process.exit(0);
+  if (k === "\r" || k === "\n") {
+    input = undefined;
+    if (inp.mode === ":") exec(parseCommand(inp.text));
+    return;
+  }
+  if (k === "\t") { if (inp.mode === ":") inp.text += completion(inp.text); return; }
+  if (k === "\x7f" || k === "\b") { inp.text = inp.text.slice(0, -1); apply(); return; }
+  if (k.startsWith("\x1b")) return; // arrows and the like
+  inp.text += k.replace(/[\x00-\x1f]/g, "");
+  apply();
+}
+
+/** The current view's own keys; false hands the key on to the global ones. */
+function onViewKey(k: string): boolean {
+  const v = cur();
+  const page = Math.max(1, (process.stdout.rows || 30) - 12);
+  const up = k === "\x1b[A" || k === "k", down = k === "\x1b[B" || k === "j";
+  const pgUp = k === "\x1b[5~" || k === "b" || k === "\x02", pgDn = k === "\x1b[6~" || k === " " || k === "\x06";
+  switch (v.kind) {
+    case "models": {
+      const m = selectedModel();
+      if (up) selectModel(modelSel - 1);
+      else if (down) selectModel(modelSel + 1);
+      else if (pgUp) selectModel(modelSel - page);
+      else if (pgDn) selectModel(modelSel + page);
+      else if (k === "g") selectModel(0);
+      else if (k === "G") selectModel(Infinity);
+      else if (k === "d" || k === "\r" || k === "\n") { if (m) open("describe", m.name); else flash = "no model selected"; }
+      else if (k === "l") open("logs", m?.name);
+      else return false;
+      return true;
+    }
+    case "describe": {
+      if (up) v.back = Math.max(0, v.back - 1);
+      else if (down) v.back++;
+      else if (pgUp) v.back = Math.max(0, v.back - page);
+      else if (pgDn) v.back += page;
+      else if (k === "g") v.back = 0;
+      else if (k === "l") open("logs", v.model);
+      else return false;
+      return true;
+    }
+    case "logs": {
+      const maxBack = Math.max(0, logs.filter((l) => lineInView(l, v)).length - 1);
+      if (up) v.back = Math.min(maxBack, v.back + 1);
+      else if (down) v.back = Math.max(0, v.back - 1);
+      else if (pgUp) v.back = Math.min(maxBack, v.back + page);
+      else if (pgDn) v.back = Math.max(0, v.back - page);
+      else if (k === "g") v.back = maxBack;
+      else if (k === "G") v.back = 0;
+      else if (k === "w") { wrap = !wrap; flash = `wrap ${wrap ? "on" : "off"}`; }
+      else if (k === "0" && v.model) { v.all = !v.all; v.back = 0; flash = v.all ? "all logs" : `logs of ${v.model}`; }
+      else return false;
+      return true;
+    }
+    case "plans": {
+      const move = (d: number) => {
+        // Skip rows that can't be picked; stay put if there are none that way.
+        for (let i = planSel + d; i >= 0 && i < plans.length; i += d) if (selectable(plans[i])) { planSel = i; return; }
+      };
+      const pick = (i: number) => {
+        const p = plans[i];
+        if (!p || !selectable(p)) return;
+        plan = p.name;
+        flash = `plan for the next up: ${plan}`;
+        goBack();
+      };
+      if (up) move(-1);
+      else if (down) move(1);
+      else if (k === "\r" || k === "\n" || k === " ") pick(planSel);
+      else if (/^[1-9]$/.test(k)) pick(Number(k) - 1);
+      else if (k === "q" || k === "p") goBack();
+      else return false;
+      return true;
+    }
+    case "help":
+      if (up) v.back = Math.max(0, v.back - 1);
+      else if (down) v.back++;
+      else if (k === "q") goBack();
+      else return false;
+      return true;
+  }
+}
+
+// ---------------------------------------------------------------- k9s look
+// k9s's default skin.
+const K: Record<string, RGB> = {
+  orange: [255, 165, 0], white: [255, 255, 255], blue: [30, 144, 255], sky: [135, 206, 250],
+  aqua: [0, 255, 255], papaya: [255, 239, 213], gray: [119, 136, 153], green: [173, 255, 47],
+  red: [255, 69, 0], fuchsia: [255, 0, 255], steel: [70, 130, 180], sea: [46, 139, 87], black: [0, 0, 0],
+};
+const band = (bg: RGB, f: RGB, s: string) => `\x1b[48;2;${bg.join(";")};38;2;${f.join(";")}m${s}\x1b[0m`;
+const TONE: Record<string, RGB> = { ok: K.green, info: K.sky, dim: K.gray, bad: K.red };
+
+/** `s` cut or padded to `w` visible characters, its colors kept. */
+function fit(s: string, w: number): string {
+  let out = "", n = 0;
+  const re = /\x1b\[[0-9;?]*[a-zA-Z]/y;
+  for (let i = 0; i < s.length;) {
+    re.lastIndex = i;
+    const m = re.exec(s);
+    if (m) { out += m[0]; i += m[0].length; continue; }
+    const ch = String.fromCodePoint(s.codePointAt(i)!);
+    i += ch.length;
+    if (n < w) { out += ch; n++; }
+  }
+  return out + " ".repeat(Math.max(0, w - n));
+}
+
+/** A k9s box title: Name(scope)[count] </filter>. */
+function title(name: string, scope?: string, count?: number, filter?: string): string {
+  return fg(K.aqua, bold(name)) + (scope ? fg(K.fuchsia, `(${scope})`) : "") +
+    (count != null ? fg(K.papaya, `[${count}]`) : "") + (filter ? " " + fg(K.sea, `</${filter}>`) : "");
+}
+
+/** A box `h` rows high, `W` wide, its title centered in the top border. */
+function frame(head: string, inner: string[], W: number, h: number, color = K.blue): string[] {
+  const tw = vis(head) + 2;
+  const left = Math.max(1, Math.floor((W - 2 - tw) / 2)), right = Math.max(0, W - 2 - tw - left);
+  const out = [fg(color, "┌" + "─".repeat(left)) + " " + head + " " + fg(color, "─".repeat(right) + "┐")];
+  for (let i = 0; i < h - 2; i++) out.push(fg(color, "│") + fit(inner[i] ?? "", W - 2) + fg(color, "│"));
+  out.push(fg(color, "└" + "─".repeat(Math.max(0, W - 2)) + "┘"));
+  return out;
+}
+
+/** Key hints of the current view, then the global ones. */
+function menu(): [string, string][] {
+  const v = cur();
+  const own: Record<ViewKind, [string, string][]> = {
+    models: [["d", "Describe"], ["l", "Logs"], ["/", "Filter"], ["ctrl-r", "Refresh"]],
+    describe: [["l", "Logs"], ["j/k", "Scroll"], ["esc", "Back"]],
+    logs: [...(v.model ? [["0", v.all ? "This model" : "All logs"] as [string, string]] : []), ["w", `Wrap ${wrap ? "off" : "on"}`], ["/", "Filter"], ["g/G", "Top/Follow"], ["esc", "Back"]],
+    plans: [["enter", "Pick"], ["1-9", "Quick pick"], ["esc", "Back"]],
+    help: [["j/k", "Scroll"], ["esc", "Back"]],
+  };
+  return [...own[v.kind], ["u", "Up"], ["s", "Stop"], ["ctrl-d", "Down"], ["p", "Plans"], ["L", "Login"],
+    ["i", "Agent sign-in"], ["r", "Reconnect"], [":", "Command"], ["?", "Help"], ["q", "Quit"]];
+}
+
+const API_HOST = (() => { try { return new URL(process.env.TAPETUM_API ?? "https://api.smartloop.ai").host; } catch { return "?"; } })();
+
+/** The header: info at the left, key hints in the middle, GPU graphs at the right. */
+function header(W: number): string[] {
+  const sbColor = sandbox.status === "running" ? 32 : ["none", "failed", "signed out", "unreachable"].includes(sandbox.status) ? 31 : 33;
+  const boxColor = box.status === "running" ? 32 : box.status === "-" ? 90 : 33;
+  const L = (label: string, value: string) => fg(K.orange, `${label}:`.padEnd(9)) + " " + value;
+  const progress = sandbox.status !== "running" && sandbox.progress ? dim(`  ${sandbox.progress}`) : "";
+  const left = [
+    L("Context", fg(K.white, bold("smartloop")) + dim(` ${API_HOST}`)),
+    L("Sandbox", c(sbColor, sandbox.status) + " " + dim(sandbox.id) + progress),
+    L("Box", c(boxColor, box.status) + " " + fg(K.white, box.plan) + (box.gpu ? dim(`  ${box.gpu}`) : "")),
+    L("Proxy", proxy.startsWith("up") ? c(32, proxy) : c(sandbox.status === "running" ? 31 : 90, proxy)),
+    L("Plan", fg(K.white, plan) + dim("  for the next up")),
+    running ? L("Running", c(33, `● ${running.name}`) + dim(cmdLine ? `  ${cmdLine}` : "")) : L("t6m Rev", fg(K.white, `v${VERSION}`)),
+  ];
+  const gw = Math.min(24, W - 110 - miniWidth(0));
+  const minis = gw >= 6 ? miniGraphs(gw) : [];
+  const rightW = minis.length ? miniWidth(gw) + 1 : 0;
+  const LW = Math.min(50, Math.max(30, Math.floor(W * 0.4)));
+  const MW = Math.max(0, W - LW - rightW);
+  // The hints in columns of six, as many columns as fit.
+  const items = menu().map(([k, label]) => [fg(k.length === 1 && /\d/.test(k) ? K.fuchsia : K.blue, `<${k}>`) + " " + fg(K.gray, label), `<${k}> ${label}`.length] as const);
+  const cols: (typeof items)[] = [];
+  for (let i = 0; i < items.length; i += 6) cols.push(items.slice(i, i + 6));
+  const colW = cols.map((col) => Math.max(...col.map(([, n]) => n)) + 3);
+  let fitCols = 0;
+  for (let used = 0; fitCols < cols.length && used + colW[fitCols] <= MW; fitCols++) used += colW[fitCols];
+  return left.map((l, r) => {
+    let mid = "";
+    for (let ci = 0; ci < fitCols; ci++) mid += fit(cols[ci][r]?.[0] ?? "", colW[ci]);
+    return fit(l, LW - 1) + " " + fit(mid, MW) + (minis[r] ?? " ".repeat(Math.max(0, rightW - 1))) + (rightW ? " " : "");
+  });
+}
+
+/** The prompt box of a `:` command or `/` filter. */
+function promptBox(W: number): string[] {
+  const inp = input!;
+  const hint = inp.mode === ":" ? completion(inp.text) : "";
+  const line = " " + fg(K.orange, inp.mode === ":" ? ":" : "/") + fg(K.white, inp.text) + band(K.white, K.black, hint ? hint[0] : " ") + dim(hint.slice(1));
+  return frame(inp.mode === ":" ? fg(K.aqua, "command") : fg(K.sea, "filter"), [line], W, 3, inp.mode === ":" ? K.aqua : K.sea);
+}
+
+function centered(lines: string[], w: number, h: number): string[] {
+  const top = Math.max(0, Math.floor((h - lines.length) / 2));
+  return [...Array(top).fill(""), ...lines.map((l) => " ".repeat(Math.max(0, Math.floor((w - vis(l)) / 2))) + l)];
+}
+
+function modelsBody(w: number, h: number): { head: string; inner: string[] } {
+  const list = shownModels();
+  const head = title("Models", "agent", list.length, filters.models || undefined);
+  if (!list.length) {
+    const spin = c(33, SPIN[Math.floor(Date.now() / 100) % SPIN.length]);
+    const why = signedOut ? "not signed in · L signs in with your smartloop account"
+      : sandbox.status === "pending" ? `${spin} your sandbox is starting · l shows its logs`
+      : sandbox.status !== "running" ? `no sandbox running (${sandbox.status}) · u brings it all up, p picks the GPU first`
+      : !proxy.startsWith("up") ? "the local proxy is down · r reconnects"
+      : modelsNote ? c(31, `couldn't list the models: ${modelsNote}`) + dim("  (ctrl-r retries)")
+      : !modelsLoaded ? `${spin} asking your agent for its models…`
+      : filters.models ? `no models match /${filters.models}/ · esc clears the filter`
+      : "your agent lists no models";
+    return { head, inner: centered([why], w, h) };
+  }
+  const rows = list.map(modelRow);
+  const widths = columnWidths(MODEL_COLUMNS, rows, w - 2);
+  const inner = [" " + fg(K.white, bold(layoutRow(MODEL_COLUMNS, widths)))];
+  const room = Math.max(1, h - 1);
+  const start = Math.max(0, Math.min(modelSel - Math.floor(room / 2), rows.length - room));
+  for (let i = start; i < Math.min(rows.length, start + room); i++) {
+    const text = " " + layoutRow(rows[i], widths);
+    inner.push(i === modelSel ? band(K.aqua, K.black, fit(text, w)) : fg(TONE[modelState(list[i]).tone], text));
+  }
+  return { head, inner };
+}
+
+function describeBody(v: View, w: number, h: number): { head: string; inner: string[] } {
+  const m = models.find((x) => x.name === v.model);
+  const head = title("Describe", "models", undefined) + fg(K.papaya, ` ${v.model}`);
+  if (!m) return { head, inner: centered([dim("this model is no longer listed · esc goes back")], w, h) };
+  const KW = 16, VW = Math.max(10, w - KW - 3);
+  const lines: string[] = [];
+  for (const [k, val] of describeModel(m)) {
+    if (!k) { lines.push(""); continue; }
+    // Long values (the description) wrap under themselves.
+    const words = val.split(" ");
+    const parts: string[] = [];
+    let line = "";
+    for (const word of words) {
+      if (line && line.length + 1 + word.length > VW) { parts.push(line); line = word; } else line = line ? `${line} ${word}` : word;
+    }
+    parts.push(line);
+    parts.forEach((p, i) => lines.push(" " + fg(K.steel, (i ? "" : `${k}:`).padEnd(KW)) + " " + fg(K.papaya, p)));
+  }
+  v.back = Math.min(v.back, Math.max(0, lines.length - h));
+  return { head, inner: lines.slice(v.back, v.back + h) };
+}
+
+function logsBody(v: View, w: number, h: number): { head: string; inner: string[] } {
+  const shownLogs = logs.filter((l) => lineInView(l, v));
+  const head = title("Logs", v.model ? (v.all ? `all · ${v.model}` : v.model) : "all", shownLogs.length, filters.logs || undefined) +
+    (v.back ? fg(K.gray, ` ${v.back} back`) : "");
+  const steps: string[] = [];
+  if (splash) renderSteps(steps, w);
+  const wait = v.back ? undefined : preparingLogs();
+  const room = Math.max(1, h - steps.length - (wait ? 1 : 0));
+  const rowsOf = (l: string) => (wrap ? wrapLog(l, w - 1) : [" " + c(logColor(l), l.slice(0, w - 1))]);
+  let shown: string[] = [];
+  for (let i = shownLogs.length - v.back - 1; i >= 0 && shown.length < room; i--) shown = [...rowsOf(shownLogs[i]), ...shown];
+  const inner = [...steps, ...shown.slice(-room)];
+  if (wait) inner.push(" " + c(33, SPIN[Math.floor(Date.now() / 100) % SPIN.length]) + " " + dim(wait));
+  else if (!shownLogs.length && v.model && !v.all) inner.push(dim(` nothing about ${v.model} yet · 0 shows all logs`));
+  return { head, inner };
+}
+
+function plansBody(w: number): { head: string; inner: string[] } {
+  const header = ["", "PLAN", "GPU", "PER HOUR", "STOPPED", "STATUS"];
+  const rows = plans.map((p, i) => [`${p.name === plan ? "●" : " "}${i < 9 ? i + 1 : " "}`, p.name, p.gpu, p.price || "-", p.stopped || "-", p.status || "available"]);
+  const widths = columnWidths(header, rows, w - 2);
+  const inner = [" " + fg(K.white, bold(layoutRow(header, widths)))];
+  rows.forEach((r, i) => {
+    const text = " " + layoutRow(r, widths);
+    inner.push(i === planSel ? band(K.aqua, K.black, fit(text, w)) : selectable(plans[i]) ? fg(plans[i].name === plan ? K.green : K.sky, text) : fg(K.gray, text));
+  });
+  inner.push("", dim(" Spot is cheaper but can be stopped at any time (disk kept); -ondemand isn't."));
+  if (!plans.some((p) => p.price)) inner.push(dim(" (prices not available yet)"));
+  return { head: title("Plans", "gpu", plans.length), inner };
+}
+
+function helpBody(v: View, h: number): { head: string; inner: string[] } {
+  const sections: [string, [string, string][]][] = [
+    ["MODELS", [["j/k ↑/↓", "select a model"], ["d, enter", "describe it"], ["l", "its logs (0 there: all logs)"], ["/", "filter (!x: not x)"], ["ctrl-r", "refresh"]]],
+    ["SANDBOX", [["u", "up: sandbox → GPU box → agent"], ["s", "stop (pause; disk kept)"], ["ctrl-d", "down: delete it all (asks)"], ["p", "pick the GPU plan"], ["L", "sign in"], ["i", "sign the agent in (web search)"], ["r", "reconnect docent"]]],
+    ["GENERAL", [[":", "command: models logs plans up [plan] stop down connect login signin help q q!"], ["esc", "back"], ["?", "this help"], ["q", "quit"]]],
+  ];
+  const inner: string[] = [];
+  for (const [name, keys] of sections) {
+    inner.push(" " + fg(K.white, bold(name)));
+    for (const [k, d] of keys) inner.push("   " + fg(K.blue, `<${k}>`.padEnd(12)) + " " + fg(K.gray, d));
+    inner.push("");
+  }
+  v.back = Math.min(v.back, Math.max(0, inner.length - h));
+  return { head: title("Help"), inner: inner.slice(v.back) };
+}
+
+/** The bottom row: the view stack as k9s breadcrumbs, the flash at the right. */
+function crumbs(W: number): string {
+  const parts = stack.map((v, i) => band(i === stack.length - 1 ? K.orange : K.aqua, K.black, ` <${v.kind}> `));
+  if (login) parts.push(band(K.orange, K.black, " <login> "));
+  const left = parts.join(" ");
+  const note = flash ? fg(K.orange, flash) : "";
+  const gap = Math.max(1, W - vis(left) - vis(note) - 1);
+  return fit(left + " ".repeat(gap) + note, W);
+}
+
+/** The y/N dialog of down, over the middle of the body. */
+function dialog(inner: string[], w: number, h: number): void {
+  const DW = Math.min(58, w - 4);
+  const body = [
+    "Delete your agent sandbox, the GPU box and its disk?",
+    "Anything on them is lost; docent goes local again.",
+    "",
+    band(K.red, K.white, "  y  Delete  ") + "   " + band(K.gray, K.black, "  n  Cancel  "),
+  ];
+  const box = frame(fg(K.red, bold("Down")), body.map((l) => " " + l), DW, body.length + 2, K.orange);
+  const top = Math.max(0, Math.floor((h - box.length) / 2));
+  const pad = " ".repeat(Math.max(0, Math.floor((w - DW) / 2)));
+  box.forEach((l, i) => { inner[top + i] = pad + l; });
 }
 
 function render(): void {
   const W = process.stdout.columns || 100, H = process.stdout.rows || 30;
-  const sbColor = sandbox.status === "running" ? 32 : ["none", "failed", "signed out", "unreachable"].includes(sandbox.status) ? 31 : 33;
-  const boxColor = box.status === "running" ? 32 : box.status === "-" ? 90 : 33;
-  const out: string[] = [];
-  // Mini GPU graphs at the header's right, as wide as the room beside it allows.
-  const gw = Math.min(24, W - 60 - miniWidth(0));
-  const minis = gw >= 6;
-  const room = W - 34 - VERSION.length - (minis ? miniWidth(gw) + 1 : 0);
-  out.push(bold(" tapetum ") + c(36, `v${VERSION}`) + " " + dim(new Date().toLocaleTimeString()) +
-    (running ? "  " + c(33, `● running: ${running.name}`) + (cmdLine ? dim(`  ${cmdLine}`.slice(0, Math.max(0, room - running.name.length))) : "") : ""));
-  const progress = sandbox.status !== "running" && sandbox.progress ? dim(`  ${sandbox.progress}`.slice(0, Math.max(0, room))) : "";
-  out.push(` sandbox ${c(sbColor, sandbox.status.padEnd(10))} ${dim(sandbox.id)}${progress}`);
-  out.push(` box     ${c(boxColor, box.status.padEnd(10))} ${box.plan}${box.gpu ? dim(`  ${box.gpu}`) : ""}`);
-  out.push(` proxy   ${proxy.startsWith("up") ? c(32, proxy) : c(sandbox.status === "running" ? 31 : 90, proxy)}`);
-  if (minis) {
-    miniGraphs(gw).forEach((m, i) => {
-      const gap = W - vis(out[i]) - vis(m) - 1;
-      out[i] = gap > 0 ? out[i] + " ".repeat(gap) + m : out[i];
-    });
-  }
-  out.push(dim("─".repeat(W)));
+  const out = header(W);
+  if (input) out.push(...promptBox(W));
+  const bodyH = Math.max(3, H - out.length - 1);
+  const w = W - 2, h = bodyH - 2;
+  const v = cur();
+  let body: { head: string; inner: string[] };
   if (login) {
-    renderLogin(out, W);
-  } else if (picker) {
-    renderPicker(out, W);
-  } else {
-    // An up in progress shows its steps above the logs, on the same screen.
-    if (splash) renderSteps(out, W);
-    // Every row between the header and the footer holds log lines, newest at
-    // the bottom; long lines wrap rather than being cut off.
-    const wait = logView.back ? undefined : preparingLogs();
-    const rows = Math.max(1, H - out.length - 1 - (wait ? 1 : 0));
-    let shown: string[] = [];
-    for (let i = logs.length - logView.back - 1; i >= 0 && shown.length < rows; i--) shown = [...wrapLog(logs[i], W - 2), ...shown];
-    out.push(...shown.slice(-rows));
-    if (wait) out.push(" " + c(33, SPIN[Math.floor(Date.now() / 100) % SPIN.length]) + " " + dim(wait));
-  }
-  const footer = login
-    ? c(46, c(30, " signing in: confirm the code in your browser · Esc cancel "))
-    : picker
-    ? c(46, c(30, " pick a GPU plan: ↑/↓ Enter · Esc cancel "))
-    : confirming
-    ? c(41, " Delete your agent sandbox, the GPU box and its disk? y/N ")
-    : shortcutBar(W);
-  // The footer sits on the last row; anything between is blank.
-  while (out.length < H - 1) out.push("");
-  out.length = Math.max(0, H - 1);
-  out.push(footer);
-  process.stdout.write("\x1b[H" + out.slice(0, H).map((l) => l + "\x1b[K").join("\n"));
+    const inner: string[] = [];
+    renderLogin(inner, w);
+    body = { head: title("Login", "smartloop"), inner };
+  } else if (v.kind === "models") body = modelsBody(w, h);
+  else if (v.kind === "describe") body = describeBody(v, w, h);
+  else if (v.kind === "logs") body = logsBody(v, w, h);
+  else if (v.kind === "plans") body = plansBody(w);
+  else body = helpBody(v, h);
+  if (confirming) dialog(body.inner, w, h);
+  out.push(...frame(body.head, body.inner, W, bodyH));
+  out.length = Math.min(out.length, H - 1);
+  out.push(crumbs(W));
+  process.stdout.write("\x1b[H" + out.map((l) => l + "\x1b[K").join("\n"));
 }
 
 // ---------------------------------------------------------------- main
@@ -669,7 +1021,7 @@ if (process.stdin.isTTY) {
 
 log("[tapetum] logs and GPU stats come from your sandbox through api.smartloop.ai, every few seconds");
 void loadPlans();
-const tick = async () => { await sampleSandbox(); await sampleProxy(); render(); };
+const tick = async () => { await sampleSandbox(); await sampleProxy(); render(); void sampleModels(); };
 void tick();
 setInterval(() => void tick(), 3_000);
 // The API allows 5 telemetry reads per 10 s per account.
@@ -683,7 +1035,10 @@ setTimeout(() => {
 }, 2_500);
 // `tapetum up` in a terminal lands here with --run up: start it, steps above the logs.
 const runArg = process.argv.indexOf("--run");
-if (runArg > 0 && process.argv[runArg + 1]) runCommand(process.argv[runArg + 1]);
+if (runArg > 0 && process.argv[runArg + 1]) {
+  if (process.argv[runArg + 1] === "up") startUp();
+  else runCommand(process.argv[runArg + 1]);
+}
 // The steps' spinner wants faster frames than the 1 s data tick.
-setInterval(() => { if ((splash && !splash.result) || preparingLogs() || login) render(); }, 120);
+setInterval(() => { if ((splash && !splash.result) || preparingLogs() || login || (cur().kind === "models" && !shownModels().length)) render(); }, 120);
 render();

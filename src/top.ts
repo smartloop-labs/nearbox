@@ -75,7 +75,7 @@ let wrap = true;
 /** The newest output line of the running command, shown in the header. */
 let cmdLine = "";
 
-let sandbox = { id: "-", status: "checking...", progress: "", share: "" };
+let sandbox = { id: "-", status: "checking...", progress: "", url: "", share: "" };
 let box = { plan: "-", status: "-", gpu: "" };
 let proxy = "checking...";
 let signedOut = false;
@@ -91,8 +91,8 @@ async function sampleSandbox(): Promise<void> {
   try {
     const cur = await getSandbox();
     signedOut = false;
-    if (!cur) { sandbox = { id: "-", status: "none", progress: "", share: "" }; box = { plan: "-", status: "-", gpu: box.gpu }; return; }
-    const next = { id: cur.sandbox.id, status: cur.sandbox.status, progress: cur.sandbox.progress ?? cur.sandbox.error ?? "", share: cur.sandbox.share_url ?? "" };
+    if (!cur) { sandbox = { id: "-", status: "none", progress: "", url: "", share: "" }; box = { plan: "-", status: "-", gpu: box.gpu }; return; }
+    const next = { id: cur.sandbox.id, status: cur.sandbox.status, progress: cur.sandbox.progress ?? cur.sandbox.error ?? "", url: cur.sandbox.preview_url ?? "", share: cur.sandbox.share_url ?? "" };
     const nextBox = { plan: cur.box?.plan ?? cur.sandbox.plan ?? "-", status: cur.box?.status ?? "-", gpu: box.gpu };
     // Every change of state goes to the logs too, so what happened stays
     // readable after the header has moved on.
@@ -946,6 +946,9 @@ function paintLogo(row: string, width: number): string {
 }
 
 /** The header: info at the left, key hints in the middle, GPU graphs at the right. */
+/** The header's left width so far, the width it was for, and whether all hints fit. */
+let leftHigh = 0, leftFor = 0, hintsShown = true;
+
 function header(W: number): string[] {
   const sbColor = sandbox.status === "running" ? S.ok : ["none", "failed", "signed out", "unreachable"].includes(sandbox.status) ? S.bad : S.warn;
   const boxColor = box.status === "running" ? S.ok : box.status === "-" ? S.off : S.warn;
@@ -958,9 +961,11 @@ function header(W: number): string[] {
     // The agent's API: on this machine through the proxy (it adds the
     // token), and in the cloud, where a call needs the agent token.
     L("API", fg(S.value, `http://localhost:${PORT}`) + "  " + (proxy.startsWith("up") ? fg(S.ok, proxy) : fg(sandbox.status === "running" ? S.bad : S.off, proxy))),
-    // The public link, when there is one (:share); the sandbox's own URL
-    // answers only with the agent token, so it isn't shown.
-    L("Share", sandbox.share ? fg(S.ok, sandbox.share) : dim("none yet: type :share and Enter for a public link")),
+    // The sandbox's own URL: callers need the agent token (bearer), which the
+    // local proxy and a share link add for them.
+    L("Remote", sandbox.url ? fg(S.value, sandbox.url) : dim("-")),
+    // The public link, when there is one (:share).
+    L("Share", sandbox.share ? fg(S.ok, sandbox.share) : dim("none: :share makes one")),
     L("Plan", fg(S.value, plan) + dim("  for the next up")),
     running ? L("Running", fg(S.warn, `● ${running.name}`) + dim(cmdLine ? `  ${cmdLine}` : "")) : L("t5m Rev", fg(S.value, `v${VERSION}`)),
   ];
@@ -971,10 +976,13 @@ function header(W: number): string[] {
   const logo = W >= 62 ? LOGO_BIG : [];
   const LOGO_W = logo.length ? logoWidth(logo) : 0;
   const logoW = logo.length ? LOGO_W + 1 : 0;
-  // A fixed width, not sized by what arrives: it jumped when the URL came in.
-  // The info first (the URLs whole), then the logo; the hints get what's left
-  // (and are all under ? anyway).
-  const LW = Math.max(30, Math.min(78, W - logoW));
+  // Sized by what the info shows, but only ever growing (until a resize), so
+  // the header doesn't jump as values change. The info first (the URLs
+  // whole), then the logo; the hints get what's left, and the bottom line
+  // shows them when they don't fit here.
+  if (W !== leftFor) { leftFor = W; leftHigh = 0; }
+  leftHigh = Math.max(leftHigh, ...left.map((l) => vis(l) + 2));
+  const LW = Math.max(30, Math.min(78, leftHigh, W - logoW));
   const rightW = logoW;
   const MW = Math.max(0, W - LW - rightW);
   // The hints in columns of six, as many columns as fit.
@@ -984,6 +992,7 @@ function header(W: number): string[] {
   const colW = cols.map((col) => Math.max(...col.map(([, n]) => n)) + 3);
   let fitCols = 0;
   for (let used = 0; fitCols < cols.length && used + colW[fitCols] <= MW; fitCols++) used += colW[fitCols];
+  hintsShown = fitCols > 0;
   return left.map((l, r) => {
     let mid = "";
     for (let ci = 0; ci < fitCols; ci++) mid += fit(cols[ci][r]?.[0] ?? "", colW[ci]);
@@ -1100,6 +1109,7 @@ function helpBody(v: View, h: number): { head: string; inner: string[] } {
     ["SANDBOX", [["u", "up: sandbox → GPU box → agent"], ["s", "stop (pause; disk kept)"], ["ctrl-d", "down: delete it all (asks)"], ["p", "pick the GPU plan"], ["L", "sign in"], ["i", "sign the agent in (web search)"], ["r", "reconnect docent"]]],
     ["GENERAL", [[":", "command: models logs plans use download skin share unshare up [plan] stop down connect login signin help q q!"],
       [":skin", "list the skins; :skin <name> switches (saved); edits to a skin file show at once"],
+      ["Remote", "the sandbox's own URL: call it with the agent token, from: tapetum token"],
       [":share", "a public link to your agent's API, like ngrok's (again: a new one); :unshare turns it off"], ["esc", "back"], ["?", "this help"], ["q", "quit"]]],
   ];
   const inner: string[] = [];
@@ -1113,11 +1123,27 @@ function helpBody(v: View, h: number): { head: string; inner: string[] } {
 }
 
 /** The bottom row: the view stack as k9s breadcrumbs, the flash at the right. */
+/** The current view's hints in one line, as many as fit in `w`, then "? help". */
+function shortHints(w: number): string {
+  const tail = fg(S.menuKey, "?") + " " + fg(S.menuDesc, "help");
+  let out = "", n = 6;
+  for (const [k, label] of menu()) {
+    if (k === "?") continue;
+    const word = label.toLowerCase().split(" ")[0];
+    const len = k.length + 1 + word.length + 2;
+    if (n + len > w) break;
+    out += fg(/^\d/.test(k) ? S.menuNumKey : S.menuKey, k) + " " + fg(S.menuDesc, word) + "  ";
+    n += len;
+  }
+  return out + tail;
+}
+
 function crumbs(W: number): string {
   const parts = stack.map((v, i) => band(i === stack.length - 1 ? S.crumbActiveBg : S.crumbBg, S.crumbFg, ` <${v.kind}> `));
   if (login) parts.push(band(S.crumbActiveBg, S.crumbFg, " <login> "));
   const left = parts.join(" ");
-  const note = flash ? fg(S.flash, flash) : "";
+  // The hints that didn't fit in the header, short, while nothing is flashing.
+  const note = flash ? fg(S.flash, flash) : hintsShown ? "" : shortHints(W - vis(left) - 3);
   const gap = Math.max(1, W - vis(left) - vis(note) - 1);
   return fit(left + " ".repeat(gap) + note, W);
 }

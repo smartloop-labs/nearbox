@@ -891,8 +891,8 @@ const API_HOST = (() => { try { return new URL(process.env.TAPETUM_API ?? "https
 /**
  * t6m (tapetum → t5m, one up as kubernetes → k8s → k9s), in the 90s BBS
  * "ANSI Shadow" letters: the blocks in a gradient across the logo, the
- * shadow strokes in their own color (skin: logoColor → logoEndColor,
- * logoShadowColor). A smaller one where the header has less room.
+ * shadow strokes in their own color (skin: logoColor → logoMidColor →
+ * logoEndColor, logoShadowColor). A smaller one where the header has less room.
  */
 const LOGO_BIG = [
   "████████╗ ██████╗ ███╗   ███╗",
@@ -916,8 +916,11 @@ const logoWidth = (l: string[]) => Math.max(...l.map((r) => [...r].length));
 function paintLogo(row: string, width: number): string {
   const mix = (a: Color, b: Color, t: number): Color =>
     a && b ? (a.map((v, k) => Math.round(v + (b[k] - v) * t)) as [number, number, number]) : a ?? b;
+  // Three stops when the skin has a middle one, else two.
+  const at = (t: number): Color =>
+    S.logoMid ? (t < 0.5 ? mix(S.logo, S.logoMid, t * 2) : mix(S.logoMid, S.logoEnd, t * 2 - 1)) : mix(S.logo, S.logoEnd, t);
   return [...row.padEnd(width)].map((ch, x) =>
-    ch === " " ? ch : /[█▀▄▌▐]/.test(ch) ? fg(mix(S.logo, S.logoEnd, x / Math.max(1, width - 1)), ch) : fg(S.logoShadow, ch)).join("");
+    ch === " " ? ch : /[█▀▄▌▐]/.test(ch) ? fg(at(x / Math.max(1, width - 1)), ch) : fg(S.logoShadow, ch)).join("");
 }
 
 /** The header: info at the left, key hints in the middle, GPU graphs at the right. */
@@ -942,8 +945,9 @@ function header(W: number): string[] {
   const logo = W >= 120 ? LOGO_BIG : W >= 70 ? LOGO_SMALL : [];
   const LOGO_W = logo.length ? logoWidth(logo) : 0;
   const logoW = logo.length ? LOGO_W + 1 : 0;
-  // As wide as the info needs (the URLs whole), leaving one column of hints.
-  const LW = Math.max(30, Math.min(Math.max(...left.map(vis)) + 2, W - logoW - 22));
+  // A fixed width, room for the sandbox's URL whole, leaving one column of
+  // hints: sized by what arrives, it jumped when the URL came in.
+  const LW = Math.max(30, Math.min(78, W - logoW - 22));
   const rightW = logoW;
   const MW = Math.max(0, W - LW - rightW);
   // The hints in columns of six, as many columns as fit.

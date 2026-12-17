@@ -22,6 +22,7 @@ export type Color = RGB | undefined;
 /** Every role a skin colors, with its place in the manifest. */
 export const ROLES = {
   logo: "t6m.logoColor",
+  logoMid: "t6m.logoMidColor",
   logoEnd: "t6m.logoEndColor",
   logoShadow: "t6m.logoShadowColor",
   label: "t6m.info.labelColor",
@@ -73,21 +74,25 @@ export const ROLES = {
 export type Role = keyof typeof ROLES;
 export type Skin = Record<Role, Color> & { name: string };
 
-/** The default skin: k9s's own colors, and a 90s neon logo. */
+/**
+ * The default skin, in pastel: NVIDIA's green, smartloop's lavender, pink
+ * and pale blue (skins/default.yaml). k9s's own colors: skins/k9s.yaml.
+ */
 const DEFAULTS: Record<Role, string> = {
-  logo: "deeppink", logoEnd: "aqua", logoShadow: "mediumpurple", label: "orange", value: "white",
-  menuKey: "dodgerblue", menuNumKey: "fuchsia", menuDesc: "lightslategray",
-  border: "dodgerblue", title: "aqua", scope: "fuchsia", counter: "papayawhip", filter: "seagreen",
-  crumbFg: "black", crumbBg: "aqua", crumbActiveBg: "orange", flash: "orange",
-  promptCommand: "aqua", promptFilter: "seagreen",
-  dialogBorder: "orange", dangerFg: "white", dangerBg: "orangered", cancelBg: "lightslategray",
-  ok: "limegreen", warn: "gold", bad: "orangered", off: "gray", accent: "aqua",
-  header: "white", rowOk: "greenyellow", rowInfo: "lightskyblue", rowDim: "lightslategray", rowBad: "orangered",
-  cursorFg: "black", cursorBg: "aqua",
-  describeKey: "steelblue", describeValue: "papayawhip",
-  logAgent: "limegreen", logModel: "dodgerblue", logTunnel: "aqua", logGate: "silver", logSetup: "silver",
-  logTapetum: "violet", logSandbox: "aqua", logBox: "dodgerblue", logModels: "violet", logCommand: "gold", logError: "orangered",
-};
+  logo: "#b5e07a", logoMid: "#cabdff", logoEnd: "#f9a8d4", logoShadow: "#8f86b8",
+  label: "#cabdff", value: "#f5f3ff", menuKey: "#b5e07a", menuNumKey: "#f9a8d4",
+  menuDesc: "#9ca3af", border: "#8f86b8", title: "#b5e07a", scope: "#f9a8d4",
+  counter: "#d3f4ff", filter: "#a7f3d0", crumbFg: "#1f1d2b", crumbBg: "#cabdff",
+  crumbActiveBg: "#b5e07a", flash: "#f9a8d4", promptCommand: "#cabdff", promptFilter: "#a7f3d0",
+  dialogBorder: "#f9a8d4", dangerFg: "#1f1d2b", dangerBg: "#fda4af", cancelBg: "#9ca3af",
+  ok: "#b5e07a", warn: "#fde68a", bad: "#fda4af", off: "#6b7280",
+  accent: "#d3f4ff", header: "#f5f3ff", rowOk: "#b5e07a", rowInfo: "#d3f4ff",
+  rowDim: "#8b8fa3", rowBad: "#fda4af", cursorFg: "#1f1d2b", cursorBg: "#cabdff",
+  describeKey: "#cabdff", describeValue: "#f5f3ff", logAgent: "#b5e07a", logModel: "#c4b5fd",
+  logTunnel: "#d3f4ff", logGate: "#a1a1aa", logSetup: "#a1a1aa", logTapetum: "#f9a8d4",
+  logSandbox: "#d3f4ff", logBox: "#c4b5fd", logModels: "#f9a8d4", logCommand: "#fde68a",
+  logError: "#fda4af",
+}
 
 /** W3C color names (as k9s takes them). */
 const NAMES: Record<string, string> = {

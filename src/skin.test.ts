@@ -31,7 +31,7 @@ test("a skin overrides what it names; the rest stays default; stray keys are rep
 });
 
 test("the shipped skins load cleanly, and default.yaml is the default", () => {
-  for (const name of ["default", "mono", "light"]) assert.deepEqual(skinFrom(shipped(name), name).unknown, [], name);
+  for (const name of ["default", "k9s", "mono", "light"]) assert.deepEqual(skinFrom(shipped(name), name).unknown, [], name);
   const { skin } = skinFrom(shipped("default"), "default");
   assert.deepEqual({ ...skin, name: "" }, { ...defaultSkin(), name: "" });
 });

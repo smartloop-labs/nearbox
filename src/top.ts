@@ -892,7 +892,7 @@ const API_HOST = (() => { try { return new URL(process.env.TAPETUM_API ?? "https
  * t6m (tapetum → t5m, one up as kubernetes → k8s → k9s), in the 90s BBS
  * "ANSI Shadow" letters: the blocks in a gradient across the logo, the
  * shadow strokes in their own color (skin: logoColor → logoMidColor →
- * logoEndColor, logoShadowColor). A smaller one where the header has less room.
+ * logoEndColor, logoShadowColor). In half blocks where the header has less room.
  */
 const LOGO_BIG = [
   "████████╗ ██████╗ ███╗   ███╗",
@@ -902,13 +902,12 @@ const LOGO_BIG = [
   "   ██║   ╚██████╔╝██║ ╚═╝ ██║",
   "   ╚═╝    ╚═════╝ ╚═╝     ╚═╝",
 ];
+// The same letters in half blocks, three rows, as slp's own banner draws
+// its name: blocks too, so the gradient runs the same.
 const LOGO_SMALL = [
-  "  _      __               ",
-  " | |    / /               ",
-  " | |_  / /_    _ __ ___   ",
-  " | __|| '_ \\  | '_ ` _ \\  ",
-  " | |_ | (_) | | | | | | | ",
-  "  \\__| \\___/  |_| |_| |_| ",
+  "▀█▀ █▀▀ █▀▄▀█",
+  " █  █▀█ █ ▀ █",
+  " ▀  ▀▀▀ ▀   ▀",
 ];
 const logoWidth = (l: string[]) => Math.max(...l.map((r) => [...r].length));
 

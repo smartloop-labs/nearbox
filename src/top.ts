@@ -1,9 +1,9 @@
 /**
- * tapetum's dashboard (t6s), laid out like k9s.
+ * tapetum's dashboard (t6m), laid out like k9s.
  *
  *   header   context, sandbox / GPU box state and the agent's API (local,
  *            through the proxy, and remote) at the left; the key hints of the
- *            view in the middle; the t6s logo at the right
+ *            view in the middle; the t6m logo at the right
  *   body     one view in a titled box, the views stacked (Esc goes back one,
  *            the breadcrumbs at the bottom show the stack):
  *              models    the agent's models (↑/↓ j/k select, d/Enter describe,
@@ -20,14 +20,14 @@
  * local proxy (GET /v1/models and /v1/models/workspace, every 15 s, only
  * while the sandbox runs). Plain ANSI, no dependencies.
  *
- * `tapetum` (or `t6s`) with no arguments in a terminal opens this. Keys run
+ * `tapetum` (or `t6m`) with no arguments in a terminal opens this. Keys run
  * the tapetum commands, their output going to the logs:
  *   u up · s stop · ctrl-d down (asks y/N) · L login · i sign the agent in
  *   r reconnect docent · p plans · : a command (models, logs, plans, up [plan],
  *   stop, down, connect, login, signin, help, q, q!) · ? help · q quit
  */
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, unwatchFile, watchFile } from "node:fs";
 import { join } from "node:path";
 import { api, deviceLogin, getSandbox, healthy, type DeviceCode } from "./cloud.js";
 import { cellWidth, clean, newLines, readable, width } from "./loglines.js";
@@ -36,6 +36,7 @@ import {
   filterRows, layoutRow, logMatchesModel, MODEL_COLUMNS, modelRow, modelState, needsDownload, parseCommand,
   type Command, type Model, type Project,
 } from "./models.js";
+import { chosenSkin, defaultSkin, listSkins, loadSkin, saveSkinChoice, type Color, type Role, type Skin } from "./skin.js";
 
 const PORT = Number(process.env.TAPETUM_AGENT_PORT ?? 38540);
 const LOG_KEEP = 2000;
@@ -350,18 +351,47 @@ function runCommand(name: string, args: string[] = []): boolean {
 const c = (code: number, s: string) => `\x1b[${code}m${s}\x1b[0m`;
 const dim = (s: string) => c(2, s), bold = (s: string) => c(1, s);
 
-type RGB = [number, number, number];
-const fg = ([r, g, b]: RGB, x: string) => `\x1b[38;2;${r};${g};${b}m${x}\x1b[0m`;
+// ---------------------------------------------------------------- skin
+/** The skins tapetum ships; the user's own are in ~/.config/tapetum/skins. */
+const SKINS_DIR = join(HOME_DIR, "skins");
+let S: Skin = defaultSkin();
+let skinFile: string | undefined;
+
+/** Switch to the skin `name` (saved for the next start with `save`); its file is watched for edits. */
+function applySkin(name: string | undefined, save = false): void {
+  try {
+    const r = loadSkin(name, SKINS_DIR);
+    S = r.skin;
+    if (skinFile !== r.file) {
+      if (skinFile) unwatchFile(skinFile);
+      skinFile = r.file;
+      if (r.file) { const f = r.file; watchFile(f, { interval: 1000 }, () => { applySkin(f); render(); }); }
+    }
+    if (r.unknown.length) log(`[tapetum] skin ${S.name}: no color reads ${r.unknown.join(", ")}`);
+    if (save) saveSkinChoice(name ?? "default");
+    flash = `skin: ${S.name}`;
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    log(`[tapetum] ✘ skin: ${msg}`);
+    flash = `skin: ${msg}`;
+  }
+}
+
+/** Text in a skin color; the terminal's own for `default`. */
+const fg = (col: Color, x: string) => (col ? `\x1b[38;2;${col.join(";")}m${x}\x1b[0m` : x);
 /** Visible width of a string with ANSI colors. */
 const vis = width;
 
 /** Log lines tinted by their source tag. */
 // No dark grey (90): it barely shows on a dark terminal.
-const LOG_COLORS: Record<string, number> = { agent: 32, model: 34, tunnel: 36, gate: 37, setup: 37, tapetum: 35, sandbox: 36, box: 34 };
-function logColor(l: string): number {
-  if (/error|failed|✘|denied|refused/i.test(l)) return 31;
+const LOG_COLORS: Record<string, Role> = {
+  agent: "logAgent", model: "logModel", tunnel: "logTunnel", gate: "logGate", setup: "logSetup",
+  tapetum: "logTapetum", sandbox: "logSandbox", box: "logBox", models: "logModels",
+};
+function logColor(l: string): Color {
+  if (/error|failed|✘|denied|refused/i.test(l)) return S.logError;
   const tag = l.match(/^\[(\w+)\]/)?.[1] ?? "";
-  return LOG_COLORS[tag] ?? 33; // tapetum command output: yellow
+  return S[LOG_COLORS[tag] ?? "logCommand"]; // tapetum command output
 }
 
 /** A log line as screen rows `w` wide: long lines wrap, continuations indented. */
@@ -378,7 +408,7 @@ function wrapLog(l: string, w: number): string[] {
     width = Math.max(1, w - 2);
   }
   rows.push(rest);
-  return rows.map((r, i) => " " + c(color, (i ? "  " : "") + r));
+  return rows.map((r, i) => " " + fg(color, (i ? "  " : "") + r));
 }
 
 
@@ -393,23 +423,23 @@ function renderSteps(out: string[], W: number): void {
   const secs = (ms: number) => `${Math.round(ms / 1000)}s`;
   const chips = STAGES.map((st, i) => {
     const t0 = sp.started[i], t1 = sp.started[i + 1] ?? sp.endedAt ?? Date.now();
-    if (i < sp.stage || sp.result === "ok") return { text: `✔ ${st.title}${t0 ? ` ${secs(t1 - t0)}` : ""}`, paint: (x: string) => c(32, x) };
+    if (i < sp.stage || sp.result === "ok") return { text: `✔ ${st.title}${t0 ? ` ${secs(t1 - t0)}` : ""}`, paint: (x: string) => fg(S.ok, x) };
     if (i === sp.stage) {
       const icon = sp.result === "fail" ? "✘" : spin;
       return { text: `${icon} ${st.title}${t0 ? ` ${secs((sp.endedAt ?? Date.now()) - t0)}` : ""}`, paint: (x: string) => c(sp.result === "fail" ? 31 : 33, bold(x)) };
     }
     return { text: `· ${st.title}`, paint: dim };
   });
-  let line = " " + c(36, bold("up")) + dim(` ${plan} `), len = 4 + plan.length;
+  let line = " " + fg(S.accent, bold("up")) + dim(` ${plan} `), len = 4 + plan.length;
   for (const ch of chips) {
     if (len + ch.text.length + 3 > W) { out.push(line); line = "      "; len = 6; }
     line += (len > 6 ? dim(" › ") : "") + ch.paint(ch.text); len += ch.text.length + 3;
   }
   out.push(line);
   if (sp.result === "ok") {
-    out.push(" " + c(42, c(30, " ready ")) + "  run " + bold("docent") + ": it runs on your cloud agent " + dim("(in a terminal opened earlier, run hash -r first)"));
+    out.push(" " + band(S.ok, S.cursorFg, " ready ") + "  run " + bold("docent") + ": it runs on your cloud agent " + dim("(in a terminal opened earlier, run hash -r first)"));
   } else if (sp.result === "fail") {
-    out.push(" " + c(41, " up failed ") + "  " + (sp.error ?? "see the logs below").slice(0, W - 16) + dim("   u: try again · Esc: hide"));
+    out.push(" " + band(S.dangerBg, S.dangerFg, " up failed ") + "  " + (sp.error ?? "see the logs below").slice(0, W - 16) + dim("   u: try again · Esc: hide"));
   } else if (sp.detail) {
     out.push("      " + dim(sp.detail.slice(0, W - 8)));
   }
@@ -423,10 +453,10 @@ function renderLogin(out: string[], W: number): void {
   out.push("  " + bold("Sign in with your smartloop account"));
   out.push("");
   if (!code) {
-    out.push("  " + c(33, spin) + " " + dim("asking api.smartloop.ai for a code…"));
+    out.push("  " + fg(S.warn, spin) + " " + dim("asking api.smartloop.ai for a code…"));
     return;
   }
-  out.push("  1. Open " + c(36, code.url.slice(0, Math.max(10, W - 12))));
+  out.push("  1. Open " + fg(S.accent, code.url.slice(0, Math.max(10, W - 12))));
   out.push(dim("     (a browser should have opened it; any device works)"));
   out.push("");
   out.push("  2. Confirm the code");
@@ -434,7 +464,7 @@ function renderLogin(out: string[], W: number): void {
   out.push("       " + c(7, bold(`  ${code.user_code}  `)));
   out.push("");
   const left = Math.max(0, Math.round((code.expires_at - Date.now()) / 1000));
-  out.push("  " + c(33, spin) + " " + dim(`waiting for the confirmation · expires in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`));
+  out.push("  " + fg(S.warn, spin) + " " + dim(`waiting for the confirmation · expires in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`));
 }
 
 // ---------------------------------------------------------------- models
@@ -637,6 +667,10 @@ function exec(cmd: Command | undefined): void {
       void startLogin();
       break;
     case "signin": void signAgentIn(); break;
+    case "skin":
+      if (cmd.name) applySkin(cmd.name, true);
+      else flash = `skins: ${listSkins(SKINS_DIR).join(", ")} · now ${S.name} · :skin <name>`;
+      break;
     case "model": {
       const m = modelNamed(cmd.name);
       if (!m) break;
@@ -794,13 +828,10 @@ function onViewKey(k: string): boolean {
 
 // ---------------------------------------------------------------- k9s look
 // k9s's default skin.
-const K: Record<string, RGB> = {
-  orange: [255, 165, 0], white: [255, 255, 255], blue: [30, 144, 255], sky: [135, 206, 250],
-  aqua: [0, 255, 255], papaya: [255, 239, 213], gray: [119, 136, 153], green: [173, 255, 47],
-  red: [255, 69, 0], fuchsia: [255, 0, 255], steel: [70, 130, 180], sea: [46, 139, 87], black: [0, 0, 0],
-};
-const band = (bg: RGB, f: RGB, s: string) => `\x1b[48;2;${bg.join(";")};38;2;${f.join(";")}m${s}\x1b[0m`;
-const TONE: Record<string, RGB> = { ok: K.green, info: K.sky, dim: K.gray, bad: K.red };
+/** Text on a background; without a background color, reversed. */
+const band = (bg: Color, f: Color, s: string) =>
+  `\x1b[${bg ? `48;2;${bg.join(";")}` : "7"}${f ? `;38;2;${f.join(";")}` : ""}m${s}\x1b[0m`;
+const TONE: Record<string, Role> = { ok: "rowOk", info: "rowInfo", dim: "rowDim", bad: "rowBad" };
 
 /** `s` cut or padded to `w` visible characters, its colors kept. */
 function fit(s: string, w: number): string {
@@ -821,8 +852,8 @@ function fit(s: string, w: number): string {
 
 /** A k9s box title: Name(scope)[count] </filter>. */
 function title(name: string, scope?: string, count?: number, filter?: string): string {
-  return fg(K.aqua, bold(name)) + (scope ? fg(K.fuchsia, `(${scope})`) : "") +
-    (count != null ? fg(K.papaya, `[${count}]`) : "") + (filter ? " " + fg(K.sea, `</${filter}>`) : "");
+  return fg(S.title, bold(name)) + (scope ? fg(S.scope, `(${scope})`) : "") +
+    (count != null ? fg(S.counter, `[${count}]`) : "") + (filter ? " " + fg(S.filter, `</${filter}>`) : "");
 }
 
 /**
@@ -831,7 +862,7 @@ function title(name: string, scope?: string, count?: number, filter?: string): s
  * border, so a character the terminal draws wider than counted can't push
  * the border off.
  */
-function frame(head: string, inner: string[], W: number, h: number, color = K.blue, pin = false): string[] {
+function frame(head: string, inner: string[], W: number, h: number, color: Color = S.border, pin = false): string[] {
   const edge = pin ? `\x1b[${W}G` : "";
   const tw = vis(head) + 2;
   const left = Math.max(1, Math.floor((W - 2 - tw) / 2)), right = Math.max(0, W - 2 - tw - left);
@@ -857,31 +888,33 @@ function menu(): [string, string][] {
 
 const API_HOST = (() => { try { return new URL(process.env.TAPETUM_API ?? "https://api.smartloop.ai").host; } catch { return "?"; } })();
 
-/** t6s, in figlet's small font (tapetum → t5m → t6s, as kubernetes → k8s → k9s). */
+/** t6m, in figlet's big font (tapetum → t5m → t6m, as kubernetes → k8s → k9s). */
 const LOGO = [
-  " _     __      ",
-  "| |_  / /  ___ ",
-  "|  _|/ _ \\(_-< ",
-  " \\__|\\___//__/ ",
+  "  _      __               ",
+  " | |    / /               ",
+  " | |_  / /_    _ __ ___   ",
+  " | __|| '_ \\  | '_ ` _ \\  ",
+  " | |_ | (_) | | | | | | | ",
+  "  \\__| \\___/  |_| |_| |_| ",
 ];
 const LOGO_W = Math.max(...LOGO.map((l) => l.length));
 
 /** The header: info at the left, key hints in the middle, GPU graphs at the right. */
 function header(W: number): string[] {
-  const sbColor = sandbox.status === "running" ? 32 : ["none", "failed", "signed out", "unreachable"].includes(sandbox.status) ? 31 : 33;
-  const boxColor = box.status === "running" ? 32 : box.status === "-" ? 90 : 33;
-  const L = (label: string, value: string) => fg(K.orange, `${label}:`.padEnd(9)) + " " + value;
+  const sbColor = sandbox.status === "running" ? S.ok : ["none", "failed", "signed out", "unreachable"].includes(sandbox.status) ? S.bad : S.warn;
+  const boxColor = box.status === "running" ? S.ok : box.status === "-" ? S.off : S.warn;
+  const L = (label: string, value: string) => fg(S.label, `${label}:`.padEnd(9)) + " " + value;
   const progress = sandbox.status !== "running" && sandbox.progress ? dim(`  ${sandbox.progress}`) : "";
   const left = [
-    L("Context", fg(K.white, bold("smartloop")) + dim(` ${API_HOST}`)),
-    L("Sandbox", c(sbColor, sandbox.status) + " " + dim(sandbox.id) + progress),
-    L("Box", c(boxColor, box.status) + " " + fg(K.white, box.plan) + (box.gpu ? dim(`  ${box.gpu}`) : "")),
+    L("Context", fg(S.value, bold("smartloop")) + dim(` ${API_HOST}`)),
+    L("Sandbox", fg(sbColor, sandbox.status) + " " + dim(sandbox.id) + progress),
+    L("Box", fg(boxColor, box.status) + " " + fg(S.value, box.plan) + (box.gpu ? dim(`  ${box.gpu}`) : "")),
     // The agent's API: on this machine through the proxy (it adds the
     // token), and in the cloud, where a call needs the agent token.
-    L("API", fg(K.white, `http://localhost:${PORT}`) + "  " + (proxy.startsWith("up") ? c(32, proxy) : c(sandbox.status === "running" ? 31 : 90, proxy))),
-    L("Remote", sandbox.url ? fg(K.white, sandbox.url) : dim("-")),
-    L("Plan", fg(K.white, plan) + dim("  for the next up")),
-    running ? L("Running", c(33, `● ${running.name}`) + dim(cmdLine ? `  ${cmdLine}` : "")) : L("t6s Rev", fg(K.white, `v${VERSION}`)),
+    L("API", fg(S.value, `http://localhost:${PORT}`) + "  " + (proxy.startsWith("up") ? fg(S.ok, proxy) : fg(sandbox.status === "running" ? S.bad : S.off, proxy))),
+    L("Remote", sandbox.url ? fg(S.value, sandbox.url) : dim("-")),
+    L("Plan", fg(S.value, plan) + dim("  for the next up")),
+    running ? L("Running", fg(S.warn, `● ${running.name}`) + dim(cmdLine ? `  ${cmdLine}` : "")) : L("t6m Rev", fg(S.value, `v${VERSION}`)),
   ];
   // The logo at the far right, as k9s has its own; it goes only on a very
   // narrow terminal.
@@ -892,7 +925,7 @@ function header(W: number): string[] {
   const rightW = logoW;
   const MW = Math.max(0, W - LW - rightW);
   // The hints in columns of six, as many columns as fit.
-  const items = menu().map(([k, label]) => [fg(k.length === 1 && /\d/.test(k) ? K.fuchsia : K.blue, `<${k}>`) + " " + fg(K.gray, label), `<${k}> ${label}`.length] as const);
+  const items = menu().map(([k, label]) => [fg(/^\d/.test(k) ? S.menuNumKey : S.menuKey, `<${k}>`) + " " + fg(S.menuDesc, label), `<${k}> ${label}`.length] as const);
   const cols: (typeof items)[] = [];
   for (let i = 0; i < items.length; i += left.length) cols.push(items.slice(i, i + left.length));
   const colW = cols.map((col) => Math.max(...col.map(([, n]) => n)) + 3);
@@ -901,7 +934,7 @@ function header(W: number): string[] {
   return left.map((l, r) => {
     let mid = "";
     for (let ci = 0; ci < fitCols; ci++) mid += fit(cols[ci][r]?.[0] ?? "", colW[ci]);
-    const mark = logoW ? fg(K.orange, bold((logo[r] ?? "").padEnd(LOGO_W))) + " " : "";
+    const mark = logoW ? fg(S.logo, bold((logo[r] ?? "").padEnd(LOGO_W))) + " " : "";
     return fit(l, LW - 1) + " " + fit(mid, MW) + mark;
   });
 }
@@ -910,8 +943,8 @@ function header(W: number): string[] {
 function promptBox(W: number): string[] {
   const inp = input!;
   const hint = inp.mode === ":" ? completion(inp.text) : "";
-  const line = " " + fg(K.orange, inp.mode === ":" ? ":" : "/") + fg(K.white, inp.text) + band(K.white, K.black, hint ? hint[0] : " ") + dim(hint.slice(1));
-  return frame(inp.mode === ":" ? fg(K.aqua, "command") : fg(K.sea, "filter"), [line], W, 3, inp.mode === ":" ? K.aqua : K.sea, true);
+  const line = " " + fg(S.label, inp.mode === ":" ? ":" : "/") + fg(S.value, inp.text) + band(S.value, S.cursorFg, hint ? hint[0] : " ") + dim(hint.slice(1));
+  return frame(inp.mode === ":" ? fg(S.promptCommand, "command") : fg(S.promptFilter, "filter"), [line], W, 3, inp.mode === ":" ? S.promptCommand : S.promptFilter, true);
 }
 
 function centered(lines: string[], w: number, h: number): string[] {
@@ -923,12 +956,12 @@ function modelsBody(w: number, h: number): { head: string; inner: string[] } {
   const list = shownModels();
   const head = title("Models", project?.name || "agent", list.length, filters.models || undefined);
   if (!list.length) {
-    const spin = c(33, SPIN[Math.floor(Date.now() / 100) % SPIN.length]);
+    const spin = fg(S.warn, SPIN[Math.floor(Date.now() / 100) % SPIN.length]);
     const why = signedOut ? "not signed in · L signs in with your smartloop account"
       : sandbox.status === "pending" ? `${spin} your sandbox is starting · l shows its logs`
       : sandbox.status !== "running" ? `no sandbox running (${sandbox.status}) · u brings it all up, p picks the GPU first`
       : !proxy.startsWith("up") ? "the local proxy is down · r reconnects"
-      : modelsNote ? c(31, `couldn't list the models: ${modelsNote}`) + dim("  (ctrl-r retries)")
+      : modelsNote ? fg(S.bad, `couldn't list the models: ${modelsNote}`) + dim("  (ctrl-r retries)")
       : !modelsLoaded ? `${spin} asking your agent for its models…`
       : filters.models ? `no models match /${filters.models}/ · esc clears the filter`
       : "your agent lists no models";
@@ -942,19 +975,19 @@ function modelsBody(w: number, h: number): { head: string; inner: string[] } {
     return r;
   });
   const widths = columnWidths(MODEL_COLUMNS, rows, w - 2);
-  const inner = [" " + fg(K.white, bold(layoutRow(MODEL_COLUMNS, widths)))];
+  const inner = [" " + fg(S.header, bold(layoutRow(MODEL_COLUMNS, widths)))];
   const room = Math.max(1, h - 1);
   const start = Math.max(0, Math.min(modelSel - Math.floor(room / 2), rows.length - room));
   for (let i = start; i < Math.min(rows.length, start + room); i++) {
     const text = " " + layoutRow(rows[i], widths);
-    inner.push(i === modelSel ? band(K.aqua, K.black, fit(text, w)) : fg(TONE[modelState(list[i]).tone], text));
+    inner.push(i === modelSel ? band(S.cursorBg, S.cursorFg, fit(text, w)) : fg(S[TONE[modelState(list[i]).tone]], text));
   }
   return { head, inner };
 }
 
 function describeBody(v: View, w: number, h: number): { head: string; inner: string[] } {
   const m = models.find((x) => x.name === v.model);
-  const head = title("Describe", "models", undefined) + fg(K.papaya, ` ${v.model}`);
+  const head = title("Describe", "models", undefined) + fg(S.counter, ` ${v.model}`);
   if (!m) return { head, inner: centered([dim("this model is no longer listed · esc goes back")], w, h) };
   const KW = 16, VW = Math.max(10, w - KW - 3);
   const lines: string[] = [];
@@ -968,7 +1001,7 @@ function describeBody(v: View, w: number, h: number): { head: string; inner: str
       if (line && line.length + 1 + word.length > VW) { parts.push(line); line = word; } else line = line ? `${line} ${word}` : word;
     }
     parts.push(line);
-    parts.forEach((p, i) => lines.push(" " + fg(K.steel, (i ? "" : `${k}:`).padEnd(KW)) + " " + fg(K.papaya, p)));
+    parts.forEach((p, i) => lines.push(" " + fg(S.describeKey, (i ? "" : `${k}:`).padEnd(KW)) + " " + fg(S.describeValue, p)));
   }
   v.back = Math.min(v.back, Math.max(0, lines.length - h));
   return { head, inner: lines.slice(v.back, v.back + h) };
@@ -977,16 +1010,16 @@ function describeBody(v: View, w: number, h: number): { head: string; inner: str
 function logsBody(v: View, w: number, h: number): { head: string; inner: string[] } {
   const shownLogs = logs.filter((l) => lineInView(l, v));
   const head = title("Logs", v.model ? (v.all ? `all · ${v.model}` : v.model) : "all", shownLogs.length, filters.logs || undefined) +
-    (v.back ? fg(K.gray, ` ${v.back} back`) : "");
+    (v.back ? fg(S.menuDesc, ` ${v.back} back`) : "");
   const steps: string[] = [];
   if (splash) renderSteps(steps, w);
   const wait = v.back ? undefined : preparingLogs();
   const room = Math.max(1, h - steps.length - (wait ? 1 : 0));
-  const rowsOf = (l: string) => (wrap ? wrapLog(l, w - 1) : [" " + c(logColor(l), l.slice(0, w - 1))]);
+  const rowsOf = (l: string) => (wrap ? wrapLog(l, w - 1) : [" " + fg(logColor(l), l.slice(0, w - 1))]);
   let shown: string[] = [];
   for (let i = shownLogs.length - v.back - 1; i >= 0 && shown.length < room; i--) shown = [...rowsOf(shownLogs[i]), ...shown];
   const inner = [...steps, ...shown.slice(-room)];
-  if (wait) inner.push(" " + c(33, SPIN[Math.floor(Date.now() / 100) % SPIN.length]) + " " + dim(wait));
+  if (wait) inner.push(" " + fg(S.warn, SPIN[Math.floor(Date.now() / 100) % SPIN.length]) + " " + dim(wait));
   else if (!shownLogs.length && v.model && !v.all) inner.push(dim(` nothing about ${v.model} yet · 0 shows all logs`));
   return { head, inner };
 }
@@ -995,10 +1028,10 @@ function plansBody(w: number): { head: string; inner: string[] } {
   const header = ["", "PLAN", "GPU", "PER HOUR", "STOPPED", "STATUS"];
   const rows = plans.map((p, i) => [`${p.name === plan ? "●" : " "}${i < 9 ? i + 1 : " "}`, p.name, p.gpu, p.price || "-", p.stopped || "-", p.status || "available"]);
   const widths = columnWidths(header, rows, w - 2);
-  const inner = [" " + fg(K.white, bold(layoutRow(header, widths)))];
+  const inner = [" " + fg(S.header, bold(layoutRow(header, widths)))];
   rows.forEach((r, i) => {
     const text = " " + layoutRow(r, widths);
-    inner.push(i === planSel ? band(K.aqua, K.black, fit(text, w)) : selectable(plans[i]) ? fg(plans[i].name === plan ? K.green : K.sky, text) : fg(K.gray, text));
+    inner.push(i === planSel ? band(S.cursorBg, S.cursorFg, fit(text, w)) : selectable(plans[i]) ? fg(plans[i].name === plan ? S.rowOk : S.rowInfo, text) : fg(S.rowDim, text));
   });
   inner.push("", dim(" Spot is cheaper but can be stopped at any time (disk kept); -ondemand isn't."));
   if (!plans.some((p) => p.price)) inner.push(dim(" (prices not available yet)"));
@@ -1010,12 +1043,13 @@ function helpBody(v: View, h: number): { head: string; inner: string[] } {
     ["MODELS", [["j/k ↑/↓", "select a model"], ["a", "use it: docent's project switches to it (downloads first if needed)"],
       ["D", "download it onto the GPU box"], ["x", "cancel its download"], ["d, enter", "describe it"], ["l", "its logs (0 there: all logs)"], ["/", "filter (!x: not x)"], ["ctrl-r", "refresh"]]],
     ["SANDBOX", [["u", "up: sandbox → GPU box → agent"], ["s", "stop (pause; disk kept)"], ["ctrl-d", "down: delete it all (asks)"], ["p", "pick the GPU plan"], ["L", "sign in"], ["i", "sign the agent in (web search)"], ["r", "reconnect docent"]]],
-    ["GENERAL", [[":", "command: models logs plans up [plan] stop down connect login signin help q q!"], ["esc", "back"], ["?", "this help"], ["q", "quit"]]],
+    ["GENERAL", [[":", "command: models logs plans use download skin up [plan] stop down connect login signin help q q!"],
+      [":skin", "list the skins; :skin <name> switches (saved); edits to a skin file show at once"], ["esc", "back"], ["?", "this help"], ["q", "quit"]]],
   ];
   const inner: string[] = [];
   for (const [name, keys] of sections) {
-    inner.push(" " + fg(K.white, bold(name)));
-    for (const [k, d] of keys) inner.push("   " + fg(K.blue, `<${k}>`.padEnd(12)) + " " + fg(K.gray, d));
+    inner.push(" " + fg(S.header, bold(name)));
+    for (const [k, d] of keys) inner.push("   " + fg(S.menuKey, `<${k}>`.padEnd(12)) + " " + fg(S.menuDesc, d));
     inner.push("");
   }
   v.back = Math.min(v.back, Math.max(0, inner.length - h));
@@ -1024,10 +1058,10 @@ function helpBody(v: View, h: number): { head: string; inner: string[] } {
 
 /** The bottom row: the view stack as k9s breadcrumbs, the flash at the right. */
 function crumbs(W: number): string {
-  const parts = stack.map((v, i) => band(i === stack.length - 1 ? K.orange : K.aqua, K.black, ` <${v.kind}> `));
-  if (login) parts.push(band(K.orange, K.black, " <login> "));
+  const parts = stack.map((v, i) => band(i === stack.length - 1 ? S.crumbActiveBg : S.crumbBg, S.crumbFg, ` <${v.kind}> `));
+  if (login) parts.push(band(S.crumbActiveBg, S.crumbFg, " <login> "));
   const left = parts.join(" ");
-  const note = flash ? fg(K.orange, flash) : "";
+  const note = flash ? fg(S.flash, flash) : "";
   const gap = Math.max(1, W - vis(left) - vis(note) - 1);
   return fit(left + " ".repeat(gap) + note, W);
 }
@@ -1039,9 +1073,9 @@ function dialog(inner: string[], w: number, h: number): void {
     "Delete your agent sandbox, the GPU box and its disk?",
     "Anything on them is lost; docent goes local again.",
     "",
-    band(K.red, K.white, "  y  Delete  ") + "   " + band(K.gray, K.black, "  n  Cancel  "),
+    band(S.dangerBg, S.dangerFg, "  y  Delete  ") + "   " + band(S.cancelBg, S.cursorFg, "  n  Cancel  "),
   ];
-  const box = frame(fg(K.red, bold("Down")), body.map((l) => " " + l), DW, body.length + 2, K.orange);
+  const box = frame(fg(S.bad, bold("Down")), body.map((l) => " " + l), DW, body.length + 2, S.dialogBorder);
   const top = Math.max(0, Math.floor((h - box.length) / 2));
   const pad = " ".repeat(Math.max(0, Math.floor((w - DW) / 2)));
   box.forEach((l, i) => { inner[top + i] = pad + l; });
@@ -1065,7 +1099,7 @@ function render(): void {
   else if (v.kind === "plans") body = plansBody(w);
   else body = helpBody(v, h);
   if (confirming) dialog(body.inner, w, h);
-  out.push(...frame(body.head, body.inner, W, bodyH, K.blue, true));
+  out.push(...frame(body.head, body.inner, W, bodyH, S.border, true));
   out.length = Math.min(out.length, H - 1);
   out.push(crumbs(W));
   process.stdout.write("\x1b[H" + out.map((l) => l + "\x1b[K").join("\n"));
@@ -1084,6 +1118,8 @@ if (process.stdin.isTTY) {
 
 log("[tapetum] logs and GPU stats come from your sandbox through api.smartloop.ai, every few seconds");
 void loadPlans();
+applySkin(chosenSkin());
+flash = "";
 const tick = async () => { await sampleSandbox(); await sampleProxy(); render(); void sampleModels(); };
 void tick();
 setInterval(() => void tick(), 3_000);

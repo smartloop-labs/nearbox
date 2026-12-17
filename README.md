@@ -62,7 +62,7 @@ tapetum down         # delete the sandbox and the GPU box
 
 ## The dashboard
 
-`tapetum` with no command (or `t6s`, as kubernetes → k8s → k9s) opens a k9s-style
+`tapetum` with no command (or `t6m`, as kubernetes → k8s → k9s) opens a k9s-style
 dashboard: your agent's models in a table, logs, and the agent's API URL:
 `http://localhost:38540` on this machine (the proxy adds the agent token, so
 any HTTP client can call it), and the sandbox's own URL in the cloud, which
@@ -76,10 +76,21 @@ needs the agent token as a bearer token (it's in `~/.config/tapetum/cloud.json`)
 | `d` / `Enter` | describe it: parameters, context, access, capabilities, state |
 | `l` | its logs (`0` there shows all logs) |
 | `/` | filter the table or the logs (`!x`: lines without x) |
-| `:` | a command: `models`, `logs`, `plans`, `use [model]`, `download [model]`, `up [plan]`, `stop`, `down`, `connect`, `login`, `help`, `q` |
+| `:` | a command: `models`, `logs`, `plans`, `use [model]`, `download [model]`, `skin [name]`, `up [plan]`, `stop`, `down`, `connect`, `login`, `help`, `q` |
 | `u` `s` `ctrl-d` | up, stop, down (asks first) |
 | `p` | pick the GPU plan for the next up |
 | `Esc` | back · `?` every key · `q` quit |
+
+### Skins
+
+Like k9s, the dashboard's colors come from a skin. `:skin` lists them and
+`:skin <name>` switches (remembered for next time); `TAPETUM_SKIN=<name> t6m`
+picks one for a run. tapetum ships `default`, `mono` and `light` (for a light
+terminal). Your own go in `~/.config/tapetum/skins/<name>.yaml` (or `.json`):
+copy [`skins/default.yaml`](skins/default.yaml), which lists every key, and
+change what you like. Colors are W3C names (`dodgerblue`), `#rrggbb`, or
+`default` for the terminal's own; keys you leave out keep the default's. Edits
+to the skin in use show at once.
 
 ## How it works
 

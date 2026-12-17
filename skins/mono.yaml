@@ -1,0 +1,61 @@
+# Monochrome: the terminal's own colors, with gray for the quiet parts.
+t6m:
+  logoColor: default
+  info:
+    labelColor: gray
+    valueColor: default
+  menu:
+    keyColor: default
+    numKeyColor: default
+    descColor: gray
+  frame:
+    borderColor: gray
+    title:
+      fgColor: default
+      scopeColor: gray
+      counterColor: gray
+      filterColor: default
+    crumbs:
+      fgColor: default
+      bgColor: default
+      activeColor: default
+    status:
+      flashColor: default
+    prompt:
+      commandColor: default
+      filterColor: default
+  dialog:
+    borderColor: default
+    buttonFgColor: default
+    buttonDangerBgColor: default
+    buttonBgColor: default
+  status:
+    okColor: default
+    warnColor: default
+    errorColor: default
+    offColor: gray
+    accentColor: default
+  views:
+    table:
+      headerColor: default
+      activeColor: default
+      fgColor: default
+      dimColor: gray
+      errorColor: default
+      cursorFgColor: default
+      cursorBgColor: default
+    describe:
+      keyColor: gray
+      valueColor: default
+    logs:
+      agentColor: default
+      modelColor: default
+      tunnelColor: default
+      gateColor: gray
+      setupColor: gray
+      tapetumColor: default
+      sandboxColor: default
+      boxColor: default
+      modelsColor: default
+      commandColor: default
+      errorColor: default

@@ -1,0 +1,61 @@
+# For a light terminal background: darker colors that read on white.
+t6m:
+  logoColor: darkorange
+  info:
+    labelColor: chocolate
+    valueColor: black
+  menu:
+    keyColor: royalblue
+    numKeyColor: darkviolet
+    descColor: dimgray
+  frame:
+    borderColor: steelblue
+    title:
+      fgColor: teal
+      scopeColor: darkviolet
+      counterColor: sienna
+      filterColor: seagreen
+    crumbs:
+      fgColor: white
+      bgColor: teal
+      activeColor: darkorange
+    status:
+      flashColor: chocolate
+    prompt:
+      commandColor: teal
+      filterColor: seagreen
+  dialog:
+    borderColor: darkorange
+    buttonFgColor: white
+    buttonDangerBgColor: crimson
+    buttonBgColor: slategray
+  status:
+    okColor: forestgreen
+    warnColor: darkgoldenrod
+    errorColor: crimson
+    offColor: darkgray
+    accentColor: teal
+  views:
+    table:
+      headerColor: black
+      activeColor: forestgreen
+      fgColor: navy
+      dimColor: slategray
+      errorColor: crimson
+      cursorFgColor: white
+      cursorBgColor: steelblue
+    describe:
+      keyColor: steelblue
+      valueColor: black
+    logs:
+      agentColor: forestgreen
+      modelColor: royalblue
+      tunnelColor: teal
+      gateColor: dimgray
+      setupColor: dimgray
+      tapetumColor: darkviolet
+      sandboxColor: teal
+      boxColor: royalblue
+      modelsColor: darkviolet
+      commandColor: darkgoldenrod
+      errorColor: crimson

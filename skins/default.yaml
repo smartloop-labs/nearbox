@@ -1,0 +1,65 @@
+# tapetum (t6m) skin: the default colors, k9s's own. Copy it to
+# ~/.config/tapetum/skins/<name>.yaml, change what you like, then in the
+# dashboard :skin <name> (remembered), or TAPETUM_SKIN=<name> t6m.
+# Colors: a W3C name (dodgerblue), #rrggbb or #rgb, or default (the
+# terminal's own). Keys left out keep these colors. Edits show at once.
+t6m:
+  logoColor: orange
+  info:
+    labelColor: orange
+    valueColor: white
+  menu:
+    keyColor: dodgerblue
+    numKeyColor: fuchsia
+    descColor: lightslategray
+  frame:
+    borderColor: dodgerblue
+    title:
+      fgColor: aqua
+      scopeColor: fuchsia
+      counterColor: papayawhip
+      filterColor: seagreen
+    crumbs:
+      fgColor: black
+      bgColor: aqua
+      activeColor: orange
+    status:
+      flashColor: orange
+    prompt:
+      commandColor: aqua
+      filterColor: seagreen
+  dialog:
+    borderColor: orange
+    buttonFgColor: white
+    buttonDangerBgColor: orangered
+    buttonBgColor: lightslategray
+  status:
+    okColor: limegreen
+    warnColor: gold
+    errorColor: orangered
+    offColor: gray
+    accentColor: aqua
+  views:
+    table:
+      headerColor: white
+      activeColor: greenyellow
+      fgColor: lightskyblue
+      dimColor: lightslategray
+      errorColor: orangered
+      cursorFgColor: black
+      cursorBgColor: aqua
+    describe:
+      keyColor: steelblue
+      valueColor: papayawhip
+    logs:
+      agentColor: limegreen
+      modelColor: dodgerblue
+      tunnelColor: aqua
+      gateColor: silver
+      setupColor: silver
+      tapetumColor: violet
+      sandboxColor: aqua
+      boxColor: dodgerblue
+      modelsColor: violet
+      commandColor: gold
+      errorColor: orangered

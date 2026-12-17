@@ -954,13 +954,15 @@ function header(W: number): string[] {
     L("Plan", fg(K.white, plan) + dim("  for the next up")),
     running ? L("Running", c(33, `● ${running.name}`) + dim(cmdLine ? `  ${cmdLine}` : "")) : L("t6s Rev", fg(K.white, `v${VERSION}`)),
   ];
-  // The logo at the far right, as k9s has its own; it goes first when room is short.
-  const logo = W >= 110 ? LOGO : [];
+  // The logo at the far right, as k9s has its own: the graphs give way
+  // before it does, and it goes only on a very narrow terminal.
+  const logo = W >= 70 ? LOGO : [];
   const logoW = logo.length ? LOGO_W + 1 : 0;
-  const gw = Math.min(24, W - 100 - miniWidth(0) - logoW);
+  const LW = Math.min(46, Math.max(30, Math.floor(W * 0.4)));
+  // The graphs take what's left after the info, two columns of hints and the logo.
+  const gw = Math.min(24, W - LW - 42 - miniWidth(0) - 1 - logoW);
   const minis = gw >= 6 ? miniGraphs(gw) : [];
   const rightW = (minis.length ? miniWidth(gw) + 1 : 0) + logoW;
-  const LW = Math.min(46, Math.max(30, Math.floor(W * 0.4)));
   const MW = Math.max(0, W - LW - rightW);
   // The hints in columns of six, as many columns as fit.
   const items = menu().map(([k, label]) => [fg(k.length === 1 && /\d/.test(k) ? K.fuchsia : K.blue, `<${k}>`) + " " + fg(K.gray, label), `<${k}> ${label}`.length] as const);

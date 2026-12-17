@@ -20,6 +20,8 @@
 #   tapetum down       end the sandbox and delete the GPU box and its disk
 #                      (asks first; -y to skip); docent local again
 #   tapetum connect    reconnect docent to your running sandbox (the local proxy)
+#   tapetum token      the agent token, for the sandbox's own (Remote) URL:
+#                      curl -H "Authorization: Bearer $(tapetum token)" <url>/health
 #   tapetum share      a public link to your agent's API, like ngrok's: no sign-in,
 #                      a random URL (again: a new one; `share off`: none)
 #   tapetum logout     forget the sign-in on this machine
@@ -107,6 +109,7 @@ cmd="${1:-status}"; shift || true
 case "$cmd" in
   login|logout|status) cloud "$cmd" ;;
   share) cloud share "$@" ;;
+  token) cloud token ;;
   top|dashboard) [ -d node_modules ] || npm install --silent; exec npx --no-install tsx src/top.ts "$@" ;;
   connect) cloud proxy --detach && install_shim ;;
   up)

@@ -620,6 +620,13 @@ async function main(): Promise<void> {
         if (!(e instanceof ApiError && e.status === 404)) throw e;
       }
       return console.log("Your agent sandbox and its GPU box are being removed.");
+    case "token": {
+      // The agent token, for calling the sandbox's own URL (the dashboard's
+      // Remote row): curl -H "Authorization: Bearer $(tapetum token)" <url>/health
+      const cloud = load<Cloud>(CLOUD_FILE);
+      if (!cloud) throw new Error("no sandbox yet; run: tapetum up");
+      return console.log(cloud.agent_token);
+    }
     case "share": {
       const off = args[0] === "off";
       const url = await share(off);
@@ -634,7 +641,7 @@ async function main(): Promise<void> {
       return serveProxy(cloud);
     }
     default:
-      console.error("Usage: tsx src/cloud.ts <login|logout|up|status|stop|down|share [off]|proxy [--detach]>");
+      console.error("Usage: tsx src/cloud.ts <login|logout|up|status|stop|down|share [off]|token|proxy [--detach]>");
       process.exit(2);
   }
 }

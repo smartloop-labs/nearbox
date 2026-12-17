@@ -63,7 +63,10 @@ tapetum down         # delete the sandbox and the GPU box
 ## The dashboard
 
 `tapetum` with no command (or `t6s`, as kubernetes → k8s → k9s) opens a k9s-style
-dashboard: your agent's models in a table, the GPU box's live graphs, and logs.
+dashboard: your agent's models in a table, logs, and the agent's API URL:
+`http://localhost:38540` on this machine (the proxy adds the agent token, so
+any HTTP client can call it), and the sandbox's own URL in the cloud, which
+needs the agent token as a bearer token (it's in `~/.config/tapetum/cloud.json`).
 
 | Key | Does |
 |---|---|

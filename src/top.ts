@@ -1,9 +1,9 @@
 /**
  * tapetum's dashboard (t6s), laid out like k9s.
  *
- *   header   context, sandbox / GPU box / proxy state at the left; the key
- *            hints of the view in the middle; one-line braille graphs of the
- *            box's CPU, GPU util, VRAM and power at the right
+ *   header   context, sandbox / GPU box state and the agent's API (local,
+ *            through the proxy, and remote) at the left; the key hints of the
+ *            view in the middle; the t6s logo at the right
  *   body     one view in a titled box, the views stacked (Esc goes back one,
  *            the breadcrumbs at the bottom show the stack):
  *              models    the agent's models (↑/↓ j/k select, d/Enter describe,
@@ -38,7 +38,6 @@ import {
 } from "./models.js";
 
 const PORT = Number(process.env.TAPETUM_AGENT_PORT ?? 38540);
-const HISTORY = 120; // two samples per braille column of the mini graphs
 const LOG_KEEP = 2000;
 const LOG_LINES = 200; // asked of the sandbox each poll
 /** The first poll asks for the whole of each log (the API's most), so the
@@ -47,9 +46,6 @@ const FIRST_LOG_LINES = 1000;
 let logLines = FIRST_LOG_LINES;
 
 // ---------------------------------------------------------------- state
-type Series = number[];
-const series: Record<string, Series> = { cpu: [], gpu: [], mem: [], power: [] };
-const push = (k: string, v: number) => { const s = series[k]; s.push(v); if (s.length > HISTORY) s.shift(); };
 const logs: string[] = [];
 const log = (raw: string) => {
   const line = clean(raw);
@@ -77,17 +73,15 @@ let wrap = true;
 /** The newest output line of the running command, shown in the header. */
 let cmdLine = "";
 
-let sandbox = { id: "-", status: "checking…", progress: "" };
+let sandbox = { id: "-", status: "checking…", progress: "", url: "" };
 let box = { plan: "-", status: "-", gpu: "" };
-let memTotal = 0;
-let powerLimit = 0; // W: the power meter's full scale, when the box reports it
 let proxy = "checking…";
 let signedOut = false;
 
 // ---------------------------------------------------------------- sources
 async function sampleProxy(): Promise<void> {
   const t0 = performance.now();
-  if (await healthy()) proxy = `up  localhost:${PORT}  ${(performance.now() - t0).toFixed(0)} ms`;
+  if (await healthy()) proxy = `up  ${(performance.now() - t0).toFixed(0)} ms`;
   else proxy = sandbox.status === "running" ? "not connected (r reconnects)" : "down";
 }
 
@@ -95,8 +89,8 @@ async function sampleSandbox(): Promise<void> {
   try {
     const cur = await getSandbox();
     signedOut = false;
-    if (!cur) { sandbox = { id: "-", status: "none", progress: "" }; box = { plan: "-", status: "-", gpu: box.gpu }; return; }
-    const next = { id: cur.sandbox.id, status: cur.sandbox.status, progress: cur.sandbox.progress ?? cur.sandbox.error ?? "" };
+    if (!cur) { sandbox = { id: "-", status: "none", progress: "", url: "" }; box = { plan: "-", status: "-", gpu: box.gpu }; return; }
+    const next = { id: cur.sandbox.id, status: cur.sandbox.status, progress: cur.sandbox.progress ?? cur.sandbox.error ?? "", url: cur.sandbox.preview_url ?? "" };
     const nextBox = { plan: cur.box?.plan ?? cur.sandbox.plan ?? "-", status: cur.box?.status ?? "-", gpu: box.gpu };
     // Every change of state goes to the logs too, so what happened stays
     // readable after the header has moved on.
@@ -168,13 +162,7 @@ async function sampleTelemetry(): Promise<void> {
     logLines = LOG_LINES;
     telemetryNote = "";
     const g = t.box?.gpus?.[0];
-    if (t.box) push("cpu", Math.min(100, (100 * t.box.load1) / Math.max(1, t.box.cores)));
-    if (g) {
-      box.gpu = g.name;
-      memTotal = g.mem_total_mb;
-      if (g.power_limit_w && g.power_limit_w > 0) powerLimit = g.power_limit_w;
-      push("gpu", g.util); push("mem", g.mem_used_mb / 1024); push("power", g.power_w || 0);
-    }
+    if (g) box.gpu = g.name;
     for (const [src, lines] of Object.entries(t.logs ?? {})) {
       const tag = LOG_TAGS[src] ?? src;
       for (const l of newLines(seen[src] ?? [], lines)) if (!HEALTH_CHECK.test(l)) log(`[${tag}] ${readable(l)}`);
@@ -364,69 +352,8 @@ const dim = (s: string) => c(2, s), bold = (s: string) => c(1, s);
 
 type RGB = [number, number, number];
 const fg = ([r, g, b]: RGB, x: string) => `\x1b[38;2;${r};${g};${b}m${x}\x1b[0m`;
-/** A color `f` (0..1) of the way through a gradient of stops. */
-function grad(stops: RGB[], f: number): RGB {
-  const x = Math.min(1, Math.max(0, f)) * (stops.length - 1);
-  const i = Math.min(stops.length - 2, Math.floor(x)), t = x - i;
-  return stops[i].map((v, k) => Math.round(v + (stops[i + 1][k] - v) * t)) as RGB;
-}
-const HOT: RGB[] = [[80, 200, 80], [230, 200, 50], [230, 70, 60]]; // btop's cpu: green → yellow → red
-
-/** Braille dots by [column][row from the top]: two samples per character, four levels per row. */
-const DOTS = [[0x01, 0x02, 0x04, 0x40], [0x08, 0x10, 0x20, 0x80]];
-
-/**
- * A btop-style area graph, `width` characters × `height` rows of braille:
- * filled under the line, newest on the right, each row tinted by its height.
- */
-function braille(s: Series, width: number, height: number, stops: RGB[], max?: number, floor = 1e-9, byValue = false, baseline = false): string[] {
-  const n = width * 2;
-  const data = s.slice(-n);
-  const pad = n - data.length;
-  const top = max ?? Math.max(floor, ...data); // auto-scale, but never below floor
-  const levels = height * 4;
-  const dotsOf = (i: number) => {
-    if (i < pad) return 0; // no sample yet
-    const v = data[i - pad];
-    // baseline: a sample of 0 (an idle GPU) still draws its bottom dot.
-    return v <= 0 ? (baseline ? 1 : 0) : Math.max(1, Math.round((Math.min(v, top) / top) * levels));
-  };
-  const rows: string[] = [];
-  for (let r = 0; r < height; r++) {
-    const base = (height - 1 - r) * 4; // dot levels below this row
-    const color = grad(stops, (height - 1 - r + 0.5) / height);
-    let line = "";
-    for (let x = 0; x < width; x++) {
-      let bits = 0;
-      for (let col = 0; col < 2; col++) {
-        const d = dotsOf(x * 2 + col) - base; // dots this sample fills in this row
-        for (let k = 0; k < 4 && k < d; k++) bits |= DOTS[col][3 - k];
-      }
-      const ch = bits ? String.fromCharCode(0x2800 + bits) : " ";
-      // byValue: each character tinted by its own height (one-row graphs).
-      line += byValue && bits ? fg(grad(stops, Math.max(dotsOf(x * 2), dotsOf(x * 2 + 1)) / levels), ch) : ch;
-    }
-    rows.push(byValue ? line : fg(color, line));
-  }
-  return rows;
-}
-
 /** Visible width of a string with ANSI colors. */
 const vis = width;
-
-/** One-line GPU graphs for the header's right: util, VRAM, temp, power; `gw` characters of graph. */
-const miniWidth = (gw: number) => 4 + gw + 9;
-function miniGraphs(gw: number): string[] {
-  const none = !series.gpu.length;
-  const rows: [string, string, number | undefined, string][] = [
-    ["CPU", "cpu", 100, `${last("cpu").toFixed(0)}%`],
-    ["GPU", "gpu", 100, `${last("gpu").toFixed(0)}%`],
-    ["MEM", "mem", memTotal ? memTotal / 1024 : undefined, `${last("mem").toFixed(1)}G`],
-    ["PWR", "power", powerLimit || undefined, `${last("power").toFixed(0)}W`],
-  ];
-  return rows.map(([label, key, max, val]) =>
-    c(36, bold(label)) + " " + (none ? dim("·".repeat(gw)) : braille(series[key], gw, 1, HOT, max, 1e-9, true, true)[0]) + " " + (none ? dim("-".padStart(8)) : bold(val.padStart(8))));
-}
 
 /** Log lines tinted by their source tag. */
 // No dark grey (90): it barely shows on a dark terminal.
@@ -454,7 +381,6 @@ function wrapLog(l: string, w: number): string[] {
   return rows.map((r, i) => " " + c(color, (i ? "  " : "") + r));
 }
 
-const last = (k: string) => series[k].at(-1) ?? 0;
 
 /**
  * The steps of a running (or just finished) up, above the logs on the same
@@ -950,33 +876,33 @@ function header(W: number): string[] {
     L("Context", fg(K.white, bold("smartloop")) + dim(` ${API_HOST}`)),
     L("Sandbox", c(sbColor, sandbox.status) + " " + dim(sandbox.id) + progress),
     L("Box", c(boxColor, box.status) + " " + fg(K.white, box.plan) + (box.gpu ? dim(`  ${box.gpu}`) : "")),
-    L("Proxy", proxy.startsWith("up") ? c(32, proxy) : c(sandbox.status === "running" ? 31 : 90, proxy)),
+    // The agent's API: on this machine through the proxy (it adds the
+    // token), and in the cloud, where a call needs the agent token.
+    L("API", fg(K.white, `http://localhost:${PORT}`) + "  " + (proxy.startsWith("up") ? c(32, proxy) : c(sandbox.status === "running" ? 31 : 90, proxy))),
+    L("Remote", sandbox.url ? fg(K.white, sandbox.url) : dim("-")),
     L("Plan", fg(K.white, plan) + dim("  for the next up")),
     running ? L("Running", c(33, `● ${running.name}`) + dim(cmdLine ? `  ${cmdLine}` : "")) : L("t6s Rev", fg(K.white, `v${VERSION}`)),
   ];
-  // The logo at the far right, as k9s has its own: the graphs give way
-  // before it does, and it goes only on a very narrow terminal.
+  // The logo at the far right, as k9s has its own; it goes only on a very
+  // narrow terminal.
   const logo = W >= 70 ? LOGO : [];
   const logoW = logo.length ? LOGO_W + 1 : 0;
-  const LW = Math.min(46, Math.max(30, Math.floor(W * 0.4)));
-  // The graphs take what's left after the info, two columns of hints and the logo.
-  const gw = Math.min(24, W - LW - 42 - miniWidth(0) - 1 - logoW);
-  const minis = gw >= 6 ? miniGraphs(gw) : [];
-  const rightW = (minis.length ? miniWidth(gw) + 1 : 0) + logoW;
+  // As wide as the info needs (the URLs whole), leaving one column of hints.
+  const LW = Math.max(30, Math.min(Math.max(...left.map(vis)) + 2, W - logoW - 22));
+  const rightW = logoW;
   const MW = Math.max(0, W - LW - rightW);
   // The hints in columns of six, as many columns as fit.
   const items = menu().map(([k, label]) => [fg(k.length === 1 && /\d/.test(k) ? K.fuchsia : K.blue, `<${k}>`) + " " + fg(K.gray, label), `<${k}> ${label}`.length] as const);
   const cols: (typeof items)[] = [];
-  for (let i = 0; i < items.length; i += 6) cols.push(items.slice(i, i + 6));
+  for (let i = 0; i < items.length; i += left.length) cols.push(items.slice(i, i + left.length));
   const colW = cols.map((col) => Math.max(...col.map(([, n]) => n)) + 3);
   let fitCols = 0;
   for (let used = 0; fitCols < cols.length && used + colW[fitCols] <= MW; fitCols++) used += colW[fitCols];
   return left.map((l, r) => {
     let mid = "";
     for (let ci = 0; ci < fitCols; ci++) mid += fit(cols[ci][r]?.[0] ?? "", colW[ci]);
-    const graph = minis.length ? (minis[r] ?? " ".repeat(miniWidth(gw))) + " " : "";
     const mark = logoW ? fg(K.orange, bold((logo[r] ?? "").padEnd(LOGO_W))) + " " : "";
-    return fit(l, LW - 1) + " " + fit(mid, MW) + graph + mark;
+    return fit(l, LW - 1) + " " + fit(mid, MW) + mark;
   });
 }
 

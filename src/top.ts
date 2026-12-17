@@ -30,7 +30,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { api, deviceLogin, getSandbox, healthy, type DeviceCode } from "./cloud.js";
-import { newLines, readable } from "./loglines.js";
+import { cellWidth, clean, newLines, readable, width } from "./loglines.js";
 import {
   columnWidths, completion, describeModel, fetchModels, filterRows, layoutRow, logMatchesModel,
   MODEL_COLUMNS, modelRow, modelState, parseCommand, type Command, type Model,
@@ -50,7 +50,8 @@ type Series = number[];
 const series: Record<string, Series> = { cpu: [], gpu: [], mem: [], power: [] };
 const push = (k: string, v: number) => { const s = series[k]; s.push(v); if (s.length > HISTORY) s.shift(); };
 const logs: string[] = [];
-const log = (line: string) => {
+const log = (raw: string) => {
+  const line = clean(raw);
   logs.push(line);
   if (logs.length > LOG_KEEP) logs.shift();
   // Scrolled back in a logs view: keep the same lines on screen.
@@ -410,7 +411,7 @@ function braille(s: Series, width: number, height: number, stops: RGB[], max?: n
 }
 
 /** Visible width of a string with ANSI colors. */
-const vis = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "").length;
+const vis = width;
 
 /** One-line GPU graphs for the header's right: util, VRAM, temp, power; `gw` characters of graph. */
 const miniWidth = (gw: number) => 4 + gw + 9;
@@ -772,7 +773,7 @@ const TONE: Record<string, RGB> = { ok: K.green, info: K.sky, dim: K.gray, bad: 
 
 /** `s` cut or padded to `w` visible characters, its colors kept. */
 function fit(s: string, w: number): string {
-  let out = "", n = 0;
+  let out = "", n = 0, full = false;
   const re = /\x1b\[[0-9;?]*[a-zA-Z]/y;
   for (let i = 0; i < s.length;) {
     re.lastIndex = i;
@@ -780,7 +781,9 @@ function fit(s: string, w: number): string {
     if (m) { out += m[0]; i += m[0].length; continue; }
     const ch = String.fromCodePoint(s.codePointAt(i)!);
     i += ch.length;
-    if (n < w) { out += ch; n++; }
+    const cw = cellWidth(ch.codePointAt(0)!);
+    if (!full && n + cw <= w) { out += ch; n += cw; }
+    else full = true; // a wide character that doesn't fit: nothing after it either
   }
   return out + " ".repeat(Math.max(0, w - n));
 }

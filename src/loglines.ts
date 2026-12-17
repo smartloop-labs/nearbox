@@ -34,3 +34,47 @@ export function readable(line: string): string {
   const level = typeof j.level === "string" && j.level !== "info" ? `${j.level.toUpperCase()} ` : "";
   return `${level}${j.msg}${extra.length ? `  ${extra.join(" ")}` : ""}`;
 }
+
+/**
+ * A line as the screen can show it in a box: escape sequences and control
+ * characters out, a carriage return keeping what was written last (a
+ * progress bar's final state), tabs as spaces to the next 8th column.
+ * Left in, any of them moves the cursor and pushes the box's right border off.
+ */
+export function clean(line: string): string {
+  let l = line.replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)?/g, "") // OSC (titles, links)
+    .replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, "") // CSI (colors, cursor moves)
+    .replace(/\x1b[@-Z\\-_]|\x1b[()][0-9A-Za-z]/g, ""); // other escapes, charsets
+  l = l.replace(/\r+$/, "");
+  if (l.includes("\r")) {
+    // The source tag (`[setup] `) stays in front of what was written last.
+    const tag = /^\[\w+\] /.exec(l)?.[0] ?? "";
+    l = tag + l.slice(l.lastIndexOf("\r") + 1);
+  }
+  let out = "", col = 0;
+  for (const ch of l) {
+    if (ch === "\t") { const n = 8 - (col % 8); out += " ".repeat(n); col += n; continue; }
+    if (/[\x00-\x1f\x7f]/.test(ch)) continue;
+    out += ch;
+    col += cellWidth(ch.codePointAt(0)!);
+  }
+  return out;
+}
+
+/** Terminal cells a character takes: 2 for wide (CJK, emoji), 0 for combining marks. */
+export function cellWidth(cp: number): number {
+  if ((cp >= 0x300 && cp <= 0x36f) || (cp >= 0x200b && cp <= 0x200f) || (cp >= 0xfe00 && cp <= 0xfe0f)) return 0;
+  if (
+    (cp >= 0x1100 && cp <= 0x115f) || (cp >= 0x2e80 && cp <= 0xa4cf) || (cp >= 0xac00 && cp <= 0xd7a3) ||
+    (cp >= 0xf900 && cp <= 0xfaff) || (cp >= 0xfe30 && cp <= 0xfe4f) || (cp >= 0xff00 && cp <= 0xff60) ||
+    (cp >= 0xffe0 && cp <= 0xffe6) || (cp >= 0x1f300 && cp <= 0x1faff) || (cp >= 0x20000 && cp <= 0x3fffd)
+  ) return 2;
+  return 1;
+}
+
+/** Terminal cells of a string, its color codes not counted. */
+export function width(s: string): number {
+  let n = 0;
+  for (const ch of s.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "")) n += cellWidth(ch.codePointAt(0)!);
+  return n;
+}

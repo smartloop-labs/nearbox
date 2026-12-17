@@ -65,9 +65,18 @@ test(": commands", () => {
   assert.deepEqual(parseCommand(":plans"), { kind: "view", view: "plans" });
   assert.deepEqual(parseCommand("up l4"), { kind: "run", name: "up", args: ["l4"] });
   assert.deepEqual(parseCommand("q!"), { kind: "quit", force: true });
+  assert.deepEqual(parseCommand("use qwen3-27b"), { kind: "model", action: "use", name: "qwen3-27b" });
+  assert.deepEqual(parseCommand("dl"), { kind: "model", action: "download", name: undefined });
   assert.deepEqual(parseCommand("nope"), { kind: "unknown", text: "nope" });
   assert.equal(parseCommand("  "), undefined);
   assert.equal(completion("mod"), "els");
   assert.equal(completion("models"), "");
   assert.equal(completion("up l"), "");
+});
+
+test("server-sent events: complete ones parsed, keepalives skipped, the rest kept", async () => {
+  const { parseSse } = await import("./models.js");
+  const { events, rest } = parseSse('event: progress\ndata: {"status":"downloading","percent":4.5}\n\n: keepalive\n\nevent: complete\ndata: {"status":"comp');
+  assert.deepEqual(events, [{ event: "progress", data: { status: "downloading", percent: 4.5 } }]);
+  assert.equal(rest, 'event: complete\ndata: {"status":"comp');
 });

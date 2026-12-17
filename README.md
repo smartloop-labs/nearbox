@@ -62,16 +62,18 @@ tapetum down         # delete the sandbox and the GPU box
 
 ## The dashboard
 
-`tapetum` with no command (or `t6m`, as k8s → k9s) opens a k9s-style
+`tapetum` with no command (or `t6s`, as kubernetes → k8s → k9s) opens a k9s-style
 dashboard: your agent's models in a table, the GPU box's live graphs, and logs.
 
 | Key | Does |
 |---|---|
 | `↑`/`↓` `j`/`k` | select a model |
+| `a` | use it: docent's project switches to it and it's loaded onto the GPU (downloaded first if it isn't yet) |
+| `D` / `x` | download it onto the GPU box / cancel the download |
 | `d` / `Enter` | describe it: parameters, context, access, capabilities, state |
 | `l` | its logs (`0` there shows all logs) |
 | `/` | filter the table or the logs (`!x`: lines without x) |
-| `:` | a command: `models`, `logs`, `plans`, `up [plan]`, `stop`, `down`, `connect`, `login`, `help`, `q` |
+| `:` | a command: `models`, `logs`, `plans`, `use [model]`, `download [model]`, `up [plan]`, `stop`, `down`, `connect`, `login`, `help`, `q` |
 | `u` `s` `ctrl-d` | up, stop, down (asks first) |
 | `p` | pick the GPU plan for the next up |
 | `Esc` | back · `?` every key · `q` quit |

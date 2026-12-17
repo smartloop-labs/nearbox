@@ -53,24 +53,118 @@ export function joinModels(catalog: Model[], workspace: WorkspaceModel[]): Model
   return out;
 }
 
-/** Both lists from the agent at `base` (the local proxy). */
-export async function fetchModels(base: string, signal?: AbortSignal): Promise<Model[]> {
-  const get = async <T>(path: string): Promise<T> => {
-    const r = await fetch(`${base}${path}`, { headers: { accept: "application/json" }, signal });
-    if (!r.ok) {
-      const text = (await r.text().catch(() => "")).slice(0, 200);
-      let detail = text;
-      try { detail = (JSON.parse(text) as { detail?: string }).detail ?? text; } catch { /* plain text */ }
-      throw new Error(`${path}: ${r.status}${detail ? ` ${detail}` : ""}`);
-    }
-    return (await r.json()) as T;
-  };
-  const [catalog, workspace] = await Promise.all([
+/** A call to the agent at `base` (the local proxy); its JSON answer, or an error with its detail. */
+export async function agent<T>(base: string, method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  const r = await fetch(`${base}${path}`, {
+    method,
+    headers: { accept: "application/json", ...(body === undefined ? {} : { "content-type": "application/json" }) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal,
+  });
+  if (!r.ok) {
+    const text = (await r.text().catch(() => "")).slice(0, 200);
+    let detail = text;
+    try { detail = (JSON.parse(text) as { detail?: string; message?: string }).detail ?? text; } catch { /* plain text */ }
+    throw new Error(`${path}: ${r.status}${detail ? ` ${detail}` : ""}`);
+  }
+  return (await r.json().catch(() => ({}))) as T;
+}
+
+/** The project the agent works in now (docent's), if any. */
+export interface Project { id: string; name?: string | null; cwd?: string | null }
+
+export async function currentProject(base: string, signal?: AbortSignal): Promise<Project | undefined> {
+  const r = await agent<{ projects?: (Project & { current?: boolean; system?: boolean })[] }>(base, "GET", "/v1/projects", undefined, signal);
+  const ps = r.projects ?? [];
+  return ps.find((p) => p.current) ?? ps.find((p) => !p.system);
+}
+
+/**
+ * The agent's models: the catalog with the workspace's state, and where
+ * there's a current project, its enabled and active model over that.
+ */
+export async function fetchModels(base: string, signal?: AbortSignal): Promise<{ models: Model[]; project?: Project }> {
+  const get = <T>(path: string) => agent<T>(base, "GET", path, undefined, signal);
+  const [catalog, workspace, project] = await Promise.all([
     get<Model[]>("/v1/models"),
     get<WorkspaceModel[]>("/v1/models/workspace").catch(() => [] as WorkspaceModel[]),
+    currentProject(base, signal).catch(() => undefined),
   ]);
-  return joinModels(Array.isArray(catalog) ? catalog : [], Array.isArray(workspace) ? workspace : []);
+  let models = joinModels(Array.isArray(catalog) ? catalog : [], Array.isArray(workspace) ? workspace : []);
+  if (project) {
+    const rows = await get<WorkspaceModel[]>(`/v1/projects/${encodeURIComponent(project.id)}/models`).catch(() => undefined);
+    if (Array.isArray(rows)) {
+      const byName = new Map(rows.map((r) => [r.model_name, r]));
+      models = models.map((m) => {
+        const r = byName.get(m.name);
+        return r ? { ...m, is_active: !!r.is_active, enabled: r.enabled ?? m.enabled, downloaded: r.downloaded ?? m.downloaded } : { ...m, is_active: false };
+      });
+    }
+  }
+  return { models, project };
 }
+
+/** One server-sent event. */
+export interface SseEvent { event: string; data: Record<string, unknown> }
+
+/** The complete events at the front of `buf`, and what's left of it. */
+export function parseSse(buf: string): { events: SseEvent[]; rest: string } {
+  const events: SseEvent[] = [];
+  const parts = buf.replace(/\r\n/g, "\n").split("\n\n");
+  const rest = parts.pop() ?? "";
+  for (const part of parts) {
+    let event = "message", data = "";
+    for (const line of part.split("\n")) {
+      if (line.startsWith("event:")) event = line.slice(6).trim();
+      else if (line.startsWith("data:")) data += line.slice(5).trim();
+    }
+    if (!data) continue; // a keepalive comment
+    try { events.push({ event, data: JSON.parse(data) }); } catch { events.push({ event, data: { message: data } }); }
+  }
+  return { events, rest };
+}
+
+/**
+ * Download `name` onto the GPU box (POST /v1/init, a stream of progress
+ * events), for `project` when given, which also enables it there. Resolves
+ * when the stream ends; rejects on its error or cancelled event.
+ */
+export async function downloadModel(base: string, name: string, project: string | undefined, onEvent: (e: SseEvent) => void, signal?: AbortSignal, cloud = false): Promise<void> {
+  const r = await fetch(`${base}/v1/init`, {
+    method: "POST",
+    headers: { accept: "text/event-stream", "content-type": "application/json" },
+    // cloud: register a model that runs in the cloud; nothing is downloaded.
+    body: JSON.stringify({ model_name: name, ...(project ? { project_id: project } : {}), ...(cloud ? { cloud: true } : {}) }),
+    signal,
+  });
+  if (!r.ok || !r.body) {
+    const text = (await r.text().catch(() => "")).slice(0, 200);
+    let detail = text;
+    try { detail = (JSON.parse(text) as { detail?: string }).detail ?? text; } catch { /* plain text */ }
+    throw new Error(`download: ${r.status}${detail ? ` ${detail}` : ""}`);
+  }
+  const dec = new TextDecoder();
+  let buf = "";
+  for await (const chunk of r.body as unknown as AsyncIterable<Uint8Array>) {
+    buf += dec.decode(chunk, { stream: true });
+    const { events, rest } = parseSse(buf);
+    buf = rest;
+    for (const e of events) {
+      onEvent(e);
+      if (e.event === "error" || e.data.status === "error") throw new Error(String(e.data.message ?? "download failed"));
+      if (e.event === "cancelled" || e.data.status === "cancelled") throw new Error("cancelled");
+    }
+  }
+}
+
+/** Stop the agent's download of `name`; false when none was running. */
+export async function cancelDownload(base: string, name: string): Promise<boolean> {
+  const r = await fetch(`${base}/v1/downloads/${encodeURIComponent(name)}`, { method: "DELETE" });
+  return r.ok;
+}
+
+/** Whether `m` must be downloaded before it can be used: a local copy not yet here. */
+export const needsDownload = (m: Model) => !m.downloaded && m.type !== "remote" && m.local !== false;
 
 /** A model's state in one word, and how to color its row. */
 export function modelState(m: Model): { text: string; tone: "ok" | "info" | "dim" | "bad" } {
@@ -196,6 +290,7 @@ export type Command =
   | { kind: "run"; name: "up" | "stop" | "down" | "connect"; args: string[] }
   | { kind: "login" }
   | { kind: "signin" }
+  | { kind: "model"; action: "use" | "download"; name?: string }
   | { kind: "quit"; force: boolean }
   | { kind: "unknown"; text: string };
 
@@ -206,7 +301,7 @@ const VIEWS: Record<string, "models" | "plans" | "logs" | "help"> = {
   help: "help", "?": "help", h: "help",
 };
 /** Every command name, for completion. */
-export const COMMANDS = ["models", "plans", "logs", "help", "up", "stop", "down", "connect", "login", "signin", "quit"];
+export const COMMANDS = ["models", "plans", "logs", "help", "use", "download", "up", "stop", "down", "connect", "login", "signin", "quit"];
 
 export function parseCommand(text: string): Command | undefined {
   const [word = "", ...args] = text.trim().replace(/^:/, "").split(/\s+/).filter(Boolean);
@@ -217,6 +312,7 @@ export function parseCommand(text: string): Command | undefined {
   if (w === "connect" || w === "reconnect") return { kind: "run", name: "connect", args: [] };
   if (w === "login") return { kind: "login" };
   if (w === "signin" || w === "sign-in") return { kind: "signin" };
+  if (w === "use" || w === "download" || w === "dl") return { kind: "model", action: w === "use" ? "use" : "download", name: args[0] };
   if (w === "q" || w === "quit" || w === "exit") return { kind: "quit", force: false };
   if (w === "q!" || w === "quit!") return { kind: "quit", force: true };
   return { kind: "unknown", text: word };

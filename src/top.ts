@@ -1,5 +1,5 @@
 /**
- * tapetum's dashboard (t6m), laid out like k9s.
+ * tapetum's dashboard (t6s), laid out like k9s.
  *
  *   header   context, sandbox / GPU box / proxy state at the left; the key
  *            hints of the view in the middle; one-line braille graphs of the
@@ -20,7 +20,7 @@
  * local proxy (GET /v1/models and /v1/models/workspace, every 15 s, only
  * while the sandbox runs). Plain ANSI, no dependencies.
  *
- * `tapetum` (or `t6m`) with no arguments in a terminal opens this. Keys run
+ * `tapetum` (or `t6s`) with no arguments in a terminal opens this. Keys run
  * the tapetum commands, their output going to the logs:
  *   u up · s stop · ctrl-d down (asks y/N) · L login · i sign the agent in
  *   r reconnect docent · p plans · : a command (models, logs, plans, up [plan],
@@ -32,8 +32,9 @@ import { join } from "node:path";
 import { api, deviceLogin, getSandbox, healthy, type DeviceCode } from "./cloud.js";
 import { cellWidth, clean, newLines, readable, width } from "./loglines.js";
 import {
-  columnWidths, completion, describeModel, fetchModels, filterRows, layoutRow, logMatchesModel,
-  MODEL_COLUMNS, modelRow, modelState, parseCommand, type Command, type Model,
+  agent, cancelDownload, columnWidths, completion, currentProject, describeModel, downloadModel, fetchModels,
+  filterRows, layoutRow, logMatchesModel, MODEL_COLUMNS, modelRow, modelState, needsDownload, parseCommand,
+  type Command, type Model, type Project,
 } from "./models.js";
 
 const PORT = Number(process.env.TAPETUM_AGENT_PORT ?? 38540);
@@ -519,6 +520,100 @@ let modelsBusy = false;
 /** The highlighted row of the Models view, and its model (kept across refreshes and filters). */
 let modelSel = 0;
 let selName = "";
+/** The agent, through the local proxy (which adds its token). */
+const AGENT = `http://127.0.0.1:${PORT}`;
+/** The agent's current project (docent's): where `use` switches the model. */
+let project: Project | undefined;
+/** Downloads under way, by model: their progress, for the table. */
+const downloads = new Map<string, { status: string; percent?: number }>();
+/** The model being switched to, while it is. */
+let using = "";
+const enc = encodeURIComponent;
+const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/**
+ * Download `m` onto the GPU box, its progress in the table and every 10% in
+ * the logs; with a project, it's enabled there too. Cloud models are only
+ * registered (`cloud`). False when it failed or was cancelled.
+ */
+async function download(m: Model, projectId?: string, cloud = false): Promise<boolean> {
+  if (downloads.has(m.name)) { flash = `${m.name} is already downloading`; return false; }
+  const d: { status: string; percent?: number } = { status: "starting" };
+  downloads.set(m.name, d);
+  if (!cloud) log(`[models] ▶ downloading ${m.name} onto the GPU box`);
+  let logged = -1;
+  try {
+    await downloadModel(AGENT, m.name, projectId, (e) => {
+      const st = String(e.data.status ?? e.event);
+      if (typeof e.data.percent === "number") d.percent = e.data.percent;
+      const step = d.percent == null ? -1 : Math.floor(d.percent / 10);
+      if (st !== d.status || step > logged) {
+        if (st !== "completed" && (st !== "downloading" || step > logged)) log(`[models] ${m.name}: ${String(e.data.message ?? st)}`);
+        logged = Math.max(logged, step);
+      }
+      d.status = st;
+      render();
+    }, undefined, cloud);
+    if (!cloud) log(`[models] ✔ ${m.name} downloaded`);
+    return true;
+  } catch (e) {
+    log(`[models] ✘ ${m.name}: ${errText(e) === "cancelled" ? "download cancelled" : `download failed: ${errText(e)}`}`);
+    return false;
+  } finally {
+    downloads.delete(m.name);
+    void sampleModels(true);
+  }
+}
+
+/**
+ * Make `m` the model of the agent's current project (docent's), as docent's
+ * own picker does: download it if it isn't here yet, enable it and make it
+ * the active one, then load it onto the GPU.
+ */
+async function useModel(m: Model): Promise<void> {
+  if (using) { flash = `still switching to ${using}`; return; }
+  if (m.is_accessible === false) { flash = `${m.name} isn't on your plan`; return; }
+  using = m.name;
+  render();
+  try {
+    const p = await currentProject(AGENT);
+    if (!p) { log("[models] ✘ the agent has no project yet: run docent once (it makes one), then pick the model"); return; }
+    log(`[models] ▶ switching ${p.name || p.id} to ${m.name}`);
+    if (!m.downloaded && !(await download(m, p.id, m.type === "remote"))) return;
+    await agent(AGENT, "PATCH", `/v1/projects/${enc(p.id)}/models/${enc(m.name)}`, { enabled: true, is_active: true });
+    if (m.type !== "remote") log(`[models] loading ${m.name} onto the GPU`);
+    await agent(AGENT, "POST", "/v1/models/load", { project_id: p.id });
+    log(`[models] ✔ ${m.name} is the model now`);
+    flash = `using ${m.name}`;
+  } catch (e) {
+    log(`[models] ✘ couldn't switch to ${m.name}: ${errText(e)}`);
+  } finally {
+    using = "";
+    void sampleModels(true);
+    render();
+  }
+}
+
+function startDownload(m: Model | undefined): void {
+  if (!m) { flash = "no model selected"; return; }
+  if (!needsDownload(m)) { flash = m.downloaded ? `${m.name} is already downloaded` : `${m.name} runs in the cloud: nothing to download`; return; }
+  if (m.is_accessible === false) { flash = `${m.name} isn't on your plan`; return; }
+  void download(m);
+}
+
+async function stopDownload(m: Model | undefined): Promise<void> {
+  if (!m || !downloads.has(m.name)) { flash = "no download of this model to cancel"; return; }
+  flash = (await cancelDownload(AGENT, m.name).catch(() => false)) ? `cancelling ${m.name}` : "nothing to cancel";
+  render();
+}
+
+/** A model by name, or the selected one. */
+function modelNamed(name?: string): Model | undefined {
+  if (!name) return selectedModel();
+  const m = models.find((x) => x.name === name);
+  if (!m) flash = `no model '${name}'`;
+  return m;
+}
 
 const shownModels = () => filterRows(models, modelRow, filters.models);
 const selectedModel = (): Model | undefined => shownModels()[modelSel];
@@ -533,7 +628,7 @@ async function sampleModels(force = false): Promise<void> {
   modelsBusy = true;
   modelsAt = Date.now();
   try {
-    models = await fetchModels(`http://127.0.0.1:${PORT}`, AbortSignal.timeout(20_000));
+    ({ models, project } = await fetchModels(AGENT, AbortSignal.timeout(20_000)));
     modelsLoaded = true;
     modelsNote = "";
     const i = shownModels().findIndex((m) => m.name === selName);
@@ -616,6 +711,13 @@ function exec(cmd: Command | undefined): void {
       void startLogin();
       break;
     case "signin": void signAgentIn(); break;
+    case "model": {
+      const m = modelNamed(cmd.name);
+      if (!m) break;
+      if (cmd.action === "use") void useModel(m);
+      else startDownload(m);
+      break;
+    }
     case "quit": quit(cmd.force); break;
     case "unknown": flash = `unknown command '${cmd.text}' (? lists them)`; break;
   }
@@ -706,6 +808,9 @@ function onViewKey(k: string): boolean {
       else if (k === "G") selectModel(Infinity);
       else if (k === "d" || k === "\r" || k === "\n") { if (m) open("describe", m.name); else flash = "no model selected"; }
       else if (k === "l") open("logs", m?.name);
+      else if (k === "a") { if (m) void useModel(m); else flash = "no model selected"; }
+      else if (k === "D") startDownload(m);
+      else if (k === "x") void stopDownload(m);
       else return false;
       return true;
     }
@@ -808,7 +913,7 @@ function frame(head: string, inner: string[], W: number, h: number, color = K.bl
 function menu(): [string, string][] {
   const v = cur();
   const own: Record<ViewKind, [string, string][]> = {
-    models: [["d", "Describe"], ["l", "Logs"], ["/", "Filter"], ["ctrl-r", "Refresh"]],
+    models: [["a", "Use"], ["D", "Download"], ["x", "Cancel download"], ["d", "Describe"], ["l", "Logs"], ["/", "Filter"], ["ctrl-r", "Refresh"]],
     describe: [["l", "Logs"], ["j/k", "Scroll"], ["esc", "Back"]],
     logs: [...(v.model ? [["0", v.all ? "This model" : "All logs"] as [string, string]] : []), ["w", `Wrap ${wrap ? "off" : "on"}`], ["/", "Filter"], ["g/G", "Top/Follow"], ["esc", "Back"]],
     plans: [["enter", "Pick"], ["1-9", "Quick pick"], ["esc", "Back"]],
@@ -819,6 +924,15 @@ function menu(): [string, string][] {
 }
 
 const API_HOST = (() => { try { return new URL(process.env.TAPETUM_API ?? "https://api.smartloop.ai").host; } catch { return "?"; } })();
+
+/** t6s, in figlet's small font (tapetum → t5m → t6s, as kubernetes → k8s → k9s). */
+const LOGO = [
+  " _     __      ",
+  "| |_  / /  ___ ",
+  "|  _|/ _ \\(_-< ",
+  " \\__|\\___//__/ ",
+];
+const LOGO_W = Math.max(...LOGO.map((l) => l.length));
 
 /** The header: info at the left, key hints in the middle, GPU graphs at the right. */
 function header(W: number): string[] {
@@ -832,12 +946,15 @@ function header(W: number): string[] {
     L("Box", c(boxColor, box.status) + " " + fg(K.white, box.plan) + (box.gpu ? dim(`  ${box.gpu}`) : "")),
     L("Proxy", proxy.startsWith("up") ? c(32, proxy) : c(sandbox.status === "running" ? 31 : 90, proxy)),
     L("Plan", fg(K.white, plan) + dim("  for the next up")),
-    running ? L("Running", c(33, `● ${running.name}`) + dim(cmdLine ? `  ${cmdLine}` : "")) : L("t6m Rev", fg(K.white, `v${VERSION}`)),
+    running ? L("Running", c(33, `● ${running.name}`) + dim(cmdLine ? `  ${cmdLine}` : "")) : L("t6s Rev", fg(K.white, `v${VERSION}`)),
   ];
-  const gw = Math.min(24, W - 110 - miniWidth(0));
+  // The logo at the far right, as k9s has its own; it goes first when room is short.
+  const logo = W >= 110 ? LOGO : [];
+  const logoW = logo.length ? LOGO_W + 1 : 0;
+  const gw = Math.min(24, W - 100 - miniWidth(0) - logoW);
   const minis = gw >= 6 ? miniGraphs(gw) : [];
-  const rightW = minis.length ? miniWidth(gw) + 1 : 0;
-  const LW = Math.min(50, Math.max(30, Math.floor(W * 0.4)));
+  const rightW = (minis.length ? miniWidth(gw) + 1 : 0) + logoW;
+  const LW = Math.min(46, Math.max(30, Math.floor(W * 0.4)));
   const MW = Math.max(0, W - LW - rightW);
   // The hints in columns of six, as many columns as fit.
   const items = menu().map(([k, label]) => [fg(k.length === 1 && /\d/.test(k) ? K.fuchsia : K.blue, `<${k}>`) + " " + fg(K.gray, label), `<${k}> ${label}`.length] as const);
@@ -849,7 +966,9 @@ function header(W: number): string[] {
   return left.map((l, r) => {
     let mid = "";
     for (let ci = 0; ci < fitCols; ci++) mid += fit(cols[ci][r]?.[0] ?? "", colW[ci]);
-    return fit(l, LW - 1) + " " + fit(mid, MW) + (minis[r] ?? " ".repeat(Math.max(0, rightW - 1))) + (rightW ? " " : "");
+    const graph = minis.length ? (minis[r] ?? " ".repeat(miniWidth(gw))) + " " : "";
+    const mark = logoW ? fg(K.orange, bold((logo[r] ?? "").padEnd(LOGO_W))) + " " : "";
+    return fit(l, LW - 1) + " " + fit(mid, MW) + graph + mark;
   });
 }
 
@@ -868,7 +987,7 @@ function centered(lines: string[], w: number, h: number): string[] {
 
 function modelsBody(w: number, h: number): { head: string; inner: string[] } {
   const list = shownModels();
-  const head = title("Models", "agent", list.length, filters.models || undefined);
+  const head = title("Models", project?.name || "agent", list.length, filters.models || undefined);
   if (!list.length) {
     const spin = c(33, SPIN[Math.floor(Date.now() / 100) % SPIN.length]);
     const why = signedOut ? "not signed in · L signs in with your smartloop account"
@@ -881,7 +1000,13 @@ function modelsBody(w: number, h: number): { head: string; inner: string[] } {
       : "your agent lists no models";
     return { head, inner: centered([why], w, h) };
   }
-  const rows = list.map(modelRow);
+  // A download or switch under way shows in the STATE column.
+  const rows = list.map((m) => {
+    const r = modelRow(m), d = downloads.get(m.name);
+    if (using === m.name && !d) r[5] = "switching…";
+    else if (d) r[5] = d.percent != null ? `↓ ${d.percent.toFixed(0)}%${d.status === "verifying" ? " verify" : ""}` : `↓ ${d.status}`;
+    return r;
+  });
   const widths = columnWidths(MODEL_COLUMNS, rows, w - 2);
   const inner = [" " + fg(K.white, bold(layoutRow(MODEL_COLUMNS, widths)))];
   const room = Math.max(1, h - 1);
@@ -948,7 +1073,8 @@ function plansBody(w: number): { head: string; inner: string[] } {
 
 function helpBody(v: View, h: number): { head: string; inner: string[] } {
   const sections: [string, [string, string][]][] = [
-    ["MODELS", [["j/k ↑/↓", "select a model"], ["d, enter", "describe it"], ["l", "its logs (0 there: all logs)"], ["/", "filter (!x: not x)"], ["ctrl-r", "refresh"]]],
+    ["MODELS", [["j/k ↑/↓", "select a model"], ["a", "use it: docent's project switches to it (downloads first if needed)"],
+      ["D", "download it onto the GPU box"], ["x", "cancel its download"], ["d, enter", "describe it"], ["l", "its logs (0 there: all logs)"], ["/", "filter (!x: not x)"], ["ctrl-r", "refresh"]]],
     ["SANDBOX", [["u", "up: sandbox → GPU box → agent"], ["s", "stop (pause; disk kept)"], ["ctrl-d", "down: delete it all (asks)"], ["p", "pick the GPU plan"], ["L", "sign in"], ["i", "sign the agent in (web search)"], ["r", "reconnect docent"]]],
     ["GENERAL", [[":", "command: models logs plans up [plan] stop down connect login signin help q q!"], ["esc", "back"], ["?", "this help"], ["q", "quit"]]],
   ];

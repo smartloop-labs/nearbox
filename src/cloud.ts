@@ -51,6 +51,8 @@ export interface Sandbox {
   agent_token?: string;
   /** Its public share link (/v1/s/<id>), when it's shared. */
   share_url?: string | null;
+  /** Its URL answers without the agent token (tapetum open). */
+  open?: boolean;
   progress: string | null;
   error: string | null;
 }
@@ -63,6 +65,14 @@ export interface Sandbox {
 export async function share(off = false): Promise<string | null> {
   const r = await api<{ share_url: string | null }>(off ? "DELETE" : "POST", "/v1/sandbox/share");
   return r.share_url;
+}
+
+/**
+ * Let the sandbox's own URL answer without the agent token, or (`open`
+ * false) require it again. Applied at once in a running sandbox.
+ */
+export async function openSandbox(open: boolean): Promise<{ open: boolean; applied: boolean }> {
+  return api<{ open: boolean; applied: boolean }>("POST", "/v1/sandbox/open", { open });
 }
 
 /** An error already shown to the user (as a [FAILED] line). */
@@ -627,6 +637,15 @@ async function main(): Promise<void> {
       if (!cloud) throw new Error("no sandbox yet; run: tapetum up");
       return console.log(cloud.agent_token);
     }
+    case "open": {
+      const on = args[0] !== "off";
+      const r = await openSandbox(on);
+      const cloud = load<Cloud>(CLOUD_FILE);
+      const url = cloud?.preview_url ?? "your sandbox's URL";
+      if (!on) return console.log(`Closed: ${url} needs the agent token again.`);
+      console.log(r.applied ? `Open: ${url} answers without the agent token.` : `Saved: ${url} opens when the sandbox next starts.`);
+      return console.error("Anyone who learns that address can use your agent (billed to you). Close it: tapetum open off");
+    }
     case "share": {
       const off = args[0] === "off";
       const url = await share(off);
@@ -641,7 +660,7 @@ async function main(): Promise<void> {
       return serveProxy(cloud);
     }
     default:
-      console.error("Usage: tsx src/cloud.ts <login|logout|up|status|stop|down|share [off]|token|proxy [--detach]>");
+      console.error("Usage: tsx src/cloud.ts <login|logout|up|status|stop|down|open [off]|share [off]|token|proxy [--detach]>");
       process.exit(2);
   }
 }

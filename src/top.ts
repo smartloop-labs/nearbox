@@ -29,7 +29,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, readFileSync, unwatchFile, watchFile } from "node:fs";
 import { join } from "node:path";
-import { api, deviceLogin, getSandbox, healthy, share, type DeviceCode } from "./cloud.js";
+import { api, deviceLogin, getSandbox, healthy, openSandbox, share, type DeviceCode } from "./cloud.js";
 import { cellWidth, clean, newLines, readable, width } from "./loglines.js";
 import { splitKeys } from "./keys.js";
 import {
@@ -75,7 +75,7 @@ let wrap = true;
 /** The newest output line of the running command, shown in the header. */
 let cmdLine = "";
 
-let sandbox = { id: "-", status: "checking...", progress: "", url: "", share: "" };
+let sandbox = { id: "-", status: "checking...", progress: "", url: "", share: "", open: false };
 let box = { plan: "-", status: "-", gpu: "" };
 let proxy = "checking...";
 let signedOut = false;
@@ -91,8 +91,8 @@ async function sampleSandbox(): Promise<void> {
   try {
     const cur = await getSandbox();
     signedOut = false;
-    if (!cur) { sandbox = { id: "-", status: "none", progress: "", url: "", share: "" }; box = { plan: "-", status: "-", gpu: box.gpu }; return; }
-    const next = { id: cur.sandbox.id, status: cur.sandbox.status, progress: cur.sandbox.progress ?? cur.sandbox.error ?? "", url: cur.sandbox.preview_url ?? "", share: cur.sandbox.share_url ?? "" };
+    if (!cur) { sandbox = { id: "-", status: "none", progress: "", url: "", share: "", open: false }; box = { plan: "-", status: "-", gpu: box.gpu }; return; }
+    const next = { id: cur.sandbox.id, status: cur.sandbox.status, progress: cur.sandbox.progress ?? cur.sandbox.error ?? "", url: cur.sandbox.preview_url ?? "", share: cur.sandbox.share_url ?? "", open: cur.sandbox.open === true };
     const nextBox = { plan: cur.box?.plan ?? cur.sandbox.plan ?? "-", status: cur.box?.status ?? "-", gpu: box.gpu };
     // Every change of state goes to the logs too, so what happened stays
     // readable after the header has moved on.
@@ -648,6 +648,24 @@ function askDown(): void {
   confirming = true;
 }
 
+/** Let the Remote URL answer without the agent token, or need it again. */
+async function setOpen(open: boolean): Promise<void> {
+  flash = open ? "opening the Remote URL…" : "closing the Remote URL…";
+  render();
+  try {
+    const r = await openSandbox(open);
+    sandbox.open = r.open;
+    if (!open) log("[tapetum] ✔ Remote URL closed: it needs the agent token again");
+    else log(`[tapetum] ✔ Remote URL ${r.applied ? "open" : "opens at the next start"}: no agent token needed (anyone with the address can use your agent; :close closes it)`);
+    flash = open ? "Remote URL open" : "Remote URL closed";
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    log(`[tapetum] ✘ ${open ? "open" : "close"}: ${msg}`);
+    flash = `${open ? "open" : "close"}: ${msg}`;
+  }
+  render();
+}
+
 /** Make (or replace), or turn off, the share link; it shows in the header. */
 async function shareLink(off: boolean): Promise<void> {
   try {
@@ -694,6 +712,9 @@ function exec(cmd: Command | undefined): void {
     case "signin": void signAgentIn(); break;
     case "share":
       void shareLink(cmd.off);
+      break;
+    case "open":
+      void setOpen(cmd.open);
       break;
     case "skin":
       if (cmd.name) applySkin(cmd.name, true);
@@ -963,7 +984,7 @@ function header(W: number): string[] {
     L("API", fg(S.value, `http://localhost:${PORT}`) + "  " + (proxy.startsWith("up") ? fg(S.ok, proxy) : fg(sandbox.status === "running" ? S.bad : S.off, proxy))),
     // The sandbox's own URL: callers need the agent token (bearer), which the
     // local proxy and a share link add for them.
-    L("Remote", sandbox.url ? fg(S.value, sandbox.url) : dim("-")),
+    L("Remote", sandbox.url ? fg(S.value, sandbox.url) + (sandbox.open ? fg(S.warn, "  open") : "") : dim("-")),
     // The public link, when there is one (:share).
     L("Share", sandbox.share ? fg(S.ok, sandbox.share) : dim("none: :share makes one")),
     L("Plan", fg(S.value, plan) + dim("  for the next up")),
@@ -1107,9 +1128,10 @@ function helpBody(v: View, h: number): { head: string; inner: string[] } {
     ["MODELS", [["j/k ↑/↓", "select a model"], ["a", "use it: docent's project switches to it (downloads first if needed)"],
       ["D", "download it onto the GPU box"], ["x", "cancel its download"], ["d, enter", "describe it"], ["l", "its logs (0 there: all logs)"], ["/", "filter (!x: not x)"], ["ctrl-r", "refresh"]]],
     ["SANDBOX", [["u", "up: sandbox → GPU box → agent"], ["s", "stop (pause; disk kept)"], ["ctrl-d", "down: delete it all (asks)"], ["p", "pick the GPU plan"], ["L", "sign in"], ["i", "sign the agent in (web search)"], ["r", "reconnect docent"]]],
-    ["GENERAL", [[":", "command: models logs plans use download skin share unshare up [plan] stop down connect login signin help q q!"],
+    ["GENERAL", [[":", "command: models logs plans use download skin share unshare open close up [plan] stop down connect login signin help q q!"],
       [":skin", "list the skins; :skin <name> switches (saved); edits to a skin file show at once"],
-      ["Remote", "the sandbox's own URL: call it with the agent token, from: tapetum token"],
+      ["Remote", "the sandbox's own URL: call it with the agent token (tapetum token), or :open it"],
+      [":open", "let the Remote URL answer without the agent token (a browser can open it); :close needs it again"],
       [":share", "a public link to your agent's API, like ngrok's (again: a new one); :unshare turns it off"], ["esc", "back"], ["?", "this help"], ["q", "quit"]]],
   ];
   const inner: string[] = [];

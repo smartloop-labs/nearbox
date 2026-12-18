@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>tapetum: your private neo cloud, in minutes</title>
-<meta name="description" content="Your private neo cloud: run large open models like Qwen4 35B on a GPU that's yours alone with Docent + tapetum, in an agent sandbox that keeps working when your laptop is closed.">
+<meta name="description" content="Your private neo cloud: run large open models like Qwen4 35B and Gemma 4 12B on a GPU that's yours alone, from one terminal: t5m. Docent's agent keeps working in your sandbox when your laptop is closed.">
 <link rel="canonical" href="https://tapetum.dev/">
 <meta property="og:url" content="https://tapetum.dev/">
 <meta property="og:title" content="tapetum: your private neo cloud, in minutes">
-<meta property="og:description" content="Run large open models on your own cloud GPU with Docent + tapetum. Qwen4 35B comes pre-installed. Private, yours alone, and it keeps working when your laptop is closed.">
+<meta property="og:description" content="Run large open models on your own cloud GPU from one terminal, t5m. Qwen4 35B comes pre-installed, Gemma 4 12B is a key away. Private, yours alone, and it keeps working when your laptop is closed.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="tapetum">
 <meta property="og:image" content="https://tapetum.dev/og.png">
@@ -17,7 +17,7 @@
 <meta property="og:image:alt" content="tapetum: Your private neo cloud, in minutes. Local AI, without the hardware.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="tapetum: your private neo cloud, in minutes">
-<meta name="twitter:description" content="Run large open models on your own cloud GPU with Docent + tapetum. Qwen4 35B comes pre-installed. Private, yours alone, and it keeps working when your laptop is closed.">
+<meta name="twitter:description" content="Run large open models on your own cloud GPU from one terminal, t5m. Qwen4 35B comes pre-installed, Gemma 4 12B is a key away. Private, yours alone, and it keeps working when your laptop is closed.">
 <meta name="twitter:image" content="https://tapetum.dev/og.png">
 <meta name="twitter:image:alt" content="tapetum: Your private neo cloud, in minutes. Local AI, without the hardware.">
 <meta name="theme-color" content="#07080b">
@@ -171,6 +171,12 @@
   .cell h3 { margin: 0 0 10px; font-size: 17px; font-weight: 600; }
   .cell p { margin: 0; color: var(--dim); font-size: 15px; }
   .cell code { color: var(--ink); }
+  .film video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #05060a; }
+  .film figcaption a { color: var(--dim); border-bottom: 1px solid var(--line-2); }
+  .keys { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 28px; border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
+  .keys > div { padding: 16px 18px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: 14px; color: var(--dim); }
+  .keys kbd { display: inline-block; margin: 0 8px 6px 0; }
+  .keys b { display: block; color: var(--ink); font-weight: 600; margin-bottom: 2px; }
   kbd { font: 12px var(--mono); border: 1px solid var(--line-2); padding: 1px 6px; color: var(--ink); }
 
 
@@ -249,6 +255,7 @@
     .step:nth-child(4) { border-right: 0; }
     .step:nth-child(-n+4) { border-bottom: 1px solid var(--line); }
     .grid { grid-template-columns: 1fr 1fr; }
+    .keys { grid-template-columns: 1fr 1fr; }
   }
   @media (max-width: 560px) {
     .wrap { padding: 0 20px; }
@@ -266,33 +273,34 @@
   <nav>
     <a class="brand" href="/"><img src="favicon.svg" width="22" height="22" alt="">tapetum</a>
     <div class="links">
+      <a href="#t5m">t5m</a>
       <a class="hide-sm" href="#local">Privacy</a>
       <a class="hide-sm" href="#how">How it works</a>
-      <a class="hide-sm" href="#up">tapetum up</a>
+      <a class="hide-sm" href="#up">t5m up</a>
       <a href="https://github.com/smartloop-labs/tapetum">GitHub</a>
     </div>
   </nav>
 
   <header class="hero">
     <div>
-      <div class="label">v0.4.1 <span class="beta">Beta</span></div>
+      <div class="label">t5m v0.5.3 <span class="beta">Beta</span></div>
       <h1>Your private<br><em class="neo">neo</em> cloud,<br><span>in minutes.</span></h1>
       <p class="tagline">Docent, coding on your own A100</p>
-      <p class="lede"><a class="u" href="https://smartloop.ai/docent/">Docent</a> is the coding agent in your terminal. tapetum gives it Qwen4 35B, pre-installed, and keeps it coding while your laptop is closed. You pay only while it runs.</p>
+      <p class="lede"><a class="u" href="https://smartloop.ai/docent/">Docent</a> is the coding agent in your terminal. <strong>t5m</strong> (tapetum, for short) brings up its GPU, its models and its logs in one terminal dashboard, and keeps it coding while your laptop is closed. You pay only while it runs.</p>
       <div class="stats">
         <div><b>A100</b><span>40 GB, yours alone</span></div>
-        <div><b>Qwen4 35B</b><span>pre-installed</span></div>
-        <div><b>~4 min</b><span>to <code>tapetum up</code></span></div>
+        <div><b>Qwen4 35B</b><span>pre-installed · Gemma 4 12B</span></div>
+        <div><b>~4 min</b><span>to <code>t5m up</code></span></div>
       </div>
       <div class="install">
         <span class="p">$</span><code>brew install smartloop-labs/tap/tapetum</code>
         <button class="copy" type="button" data-copy="brew install smartloop-labs/tap/tapetum" aria-label="Copy install command" title="Copy"><svg class="i-copy" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h9"/></svg><svg class="i-ok" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
       </div>
       <ol class="quick">
-        <li><code>tapetum login</code><span>sign in to Smartloop</span></li>
-        <li><code>tapetum up</code><span>your A100, in about four minutes</span></li>
+        <li><code>t5m login</code><span>sign in to Smartloop</span></li>
+        <li><code>t5m up</code><span>your A100, in about four minutes</span></li>
+        <li><code>t5m</code><span>your models, logs and URL, k9s-style</span></li>
         <li><code>docent</code><span>code as always, on your box</span></li>
-        <li><code>t5m</code><span>your models, logs and API, k9s-style</span></li>
       </ol>
     </div>
     <div class="globe-wrap" aria-hidden="true">
@@ -303,12 +311,35 @@
     </div>
   </header>
 
+  <section id="t5m">
+    <div class="label">t5m</div>
+    <h2>Your neo cloud, in one terminal.</h2>
+    <p class="sub"><code>t5m</code> is a k9s-style dashboard for your sandbox and GPU box. Run <code>up</code> and watch each step turn green, pick a model and press <kbd>D</kbd> to download it onto the GPU, then switch to Docent and code. The logs show every request reaching the model.</p>
+    <figure class="cast film">
+      <div class="bar"><span><i></i><i></i><i></i></span><span>t5m</span><span></span></div>
+      <video controls playsinline preload="none" poster="demo/t5m.jpg" aria-label="t5m: from up to the first answer on your own GPU">
+        <source src="demo/t5m.mp4" type="video/mp4">
+      </video>
+      <figcaption>From a blank terminal to a working cloud agent: <code>t5m up</code>, a model downloaded with <kbd>D</kbd>, then Docent answers from your own A100. Waits are sped up. <a href="https://screenforge.studio/s/c0DsX3zcrhgn">Watch in full</a> · Music: “Minimal Tech” by Sevennotes, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a></figcaption>
+    </figure>
+    <div class="keys">
+      <div><kbd>a</kbd><b>Use</b>Docent switches to it; it loads onto the GPU</div>
+      <div><kbd>D</kbd><b>Download</b>onto the GPU box, not your laptop</div>
+      <div><kbd>l</kbd><b>Logs</b>the agent and the model, live</div>
+      <div><kbd>:share</kbd><b>Share</b>a public link to your agent's API</div>
+      <div><kbd>p</kbd><b>Plan</b>A100, L4 or T4 for the next up</div>
+      <div><kbd>u</kbd> <kbd>s</kbd><b>Up and stop</b>the stop keeps the disk</div>
+      <div><kbd>:skin</kbd><b>Skins</b>k9s's colors, or your own</div>
+      <div><kbd>?</kbd><b>Every key</b>and <kbd>q</kbd> to quit</div>
+    </div>
+  </section>
+
   <section id="local">
     <div class="split">
       <div>
         <div class="label">Privacy &amp; security</div>
         <h2>Private like local AI.</h2>
-        <p class="sub">Your prompts and code go only to your own sandbox and GPU, never to a model provider. Encrypted on every hop, locked to your token, and <code>tapetum down</code> deletes all of it.</p>
+        <p class="sub">Your prompts and code go only to your own sandbox and GPU, never to a model provider. Encrypted on every hop, locked to your token, and <code>t5m down</code> deletes all of it.</p>
         <a class="more" href="https://github.com/smartloop-labs/tapetum">It's open source: read the code <span aria-hidden="true">→</span></a>
       </div>
       <div class="panel flow" role="img" aria-label="Your laptop connects to your agent sandbox over HTTPS with your agent token; the sandbox connects to your GPU box over SSH. No model provider is involved.">
@@ -316,7 +347,7 @@
         <div class="flink"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>HTTPS · your agent token</div>
         <div class="fnode sb"><div class="fhead"><i></i>Agent sandbox</div><div class="fbody">Docent's agent · answers your token only</div></div>
         <div class="flink"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>SSH</div>
-        <div class="fnode gpu"><div class="fhead"><i></i>GPU box · A100</div><div class="fbody">Qwen4 35B · dedicated to you</div></div>
+        <div class="fnode gpu"><div class="fhead"><i></i>GPU box · A100</div><div class="fbody">Qwen4 35B, Gemma 4 12B · dedicated to you</div></div>
         <div class="ffoot"><span>Model providers</span><b>none</b></div>
       </div>
     </div>
@@ -325,13 +356,13 @@
   <section id="models">
     <div class="label">Models</div>
     <h2>Large open models, on your box.</h2>
-    <p class="sub">Qwen4 35B-A3B is ready the moment your box is up. Add others in Docent with <code>/models</code>; they download onto the box, not your laptop. All are 26B to 35B: too heavy for most laptops, an easy fit for the A100.</p>
+    <p class="sub">Qwen4 35B-A3B is ready the moment your box is up. Pick another in <code>t5m</code> and press <kbd>D</kbd>, or use <code>/models</code> in Docent; they download onto the box, not your laptop. From the quick Gemma 4 12B to the 35B Qwen: heavy for most laptops, an easy fit for the A100.</p>
     <div class="models"><table>
       <thead><tr><th>Model</th><th>From</th><th>Size</th><th>Context</th><th>Can</th><th>Good for</th></tr></thead>
       <tbody>
         <tr class="pick"><td><b>Qwen4 35B-A3B</b> <span class="badge">pre-installed</span></td><td>Alibaba</td><td>35B<small>3B active</small></td><td>1M</td><td><i>text</i><i>reasoning</i><i>vision</i><i>tools</i></td><td>Fast mixture-of-experts, huge context</td></tr>
-        <tr class="pick"><td><b>Qwen3 Coder 30B-A3B</b> <span class="badge">for code</span></td><td>Alibaba</td><td>30B<small>3B active</small></td><td>256K</td><td><i>text</i><i>reasoning</i><i>tools</i></td><td>Made for code: agentic coding with tools</td></tr>
         <tr class="pick"><td><b>Qwen3.8 27B</b> <span class="badge">for code</span></td><td>Alibaba</td><td>27B</td><td>256K</td><td><i>text</i><i>reasoning</i><i>vision</i><i>tools</i></td><td>Coding, research and long agent tasks</td></tr>
+        <tr class="pick"><td><b>Gemma 4 12B</b> <span class="badge">new</span></td><td>Google</td><td>12B</td><td>256K</td><td><i>text</i><i>reasoning</i><i>vision</i><i>tools</i></td><td>Quick to load and answer: everyday coding, images</td></tr>
         <tr><td><b>Inkling 2 Mini</b></td><td>Thinking Machines</td><td>26B</td><td>1M</td><td><i>text</i><i>reasoning</i><i>vision</i><i>tools</i></td><td>General-purpose, text and images</td></tr>
       </tbody>
     </table></div>
@@ -359,26 +390,26 @@
         <ul class="spec">
                     <li><span>GPU</span><b>A100 40 GB by default · L4, T4</b></li>
           <li><span>Regions</span><b>US, Europe, Asia</b></li>
-          <li><span>Models</span><b>Qwen4 35B pre-installed · more with <code>/models</code></b></li>
-          <li><span>Stop</span><b>disk kept, resumes with <code>up</code></b></li>
+          <li><span>Models</span><b>Qwen4 35B pre-installed · Gemma 4 12B and more in <code>t5m</code></b></li>
+          <li><span>Stop</span><b>disk kept, resumes with <code>t5m up</code></b></li>
         </ul>
       </div>
       <div class="wide">
         <div class="label"><span class="dot you"></span>On your laptop</div>
         <h3>One command, one dashboard</h3>
-        <p><code>tapetum up</code> builds both boxes and then shows them live: the steps, the agent's log, and the GPU working.</p>
+        <p><code>t5m up</code> builds both boxes and then shows them live: the steps, the agent's log, and the GPU working.</p>
       <figure class="cast" id="cast">
-        <div class="bar"><span><i></i><i></i><i></i></span><span>tapetum up</span><button type="button" class="play" aria-label="Pause">pause</button></div>
-        <pre aria-label="A recording of tapetum up in the terminal dashboard"></pre>
+        <div class="bar"><span><i></i><i></i><i></i></span><span>t5m up</span><button type="button" class="play" aria-label="Pause">pause</button></div>
+        <pre aria-label="A recording of t5m up in the terminal dashboard"></pre>
         <div class="track"><b></b></div>
-        <figcaption>Recorded, not mocked: <code>tapetum up</code> brings up an A100 in about four minutes, then Qwen3 Coder 30B downloads to the box and writes code on it. Waits are sped up.</figcaption>
+        <figcaption>Recorded, not mocked: <code>t5m up</code> brings up an A100 in about four minutes, then a model downloads to the box and writes code on it. Waits are sped up.</figcaption>
       </figure>
       </div>
     </div>
   </section>
 
   <section id="up">
-    <div class="label">tapetum up</div>
+    <div class="label">t5m up</div>
     <h2>Eight steps. You type one command.</h2>
     <p class="sub">Each step shows in the dashboard as it happens. When it's done, plain <code>docent</code> uses your boxes from any terminal.</p>
     <div class="steps">
@@ -401,7 +432,7 @@
       <div class="cell"><h3>Keeps coding without you</h3><p>The agent runs in the sandbox, not on your laptop. Close the lid, switch machines, come back later: the work kept going.</p></div>
       <div class="cell"><h3>Falls back to local</h3><p>If the sandbox can't answer, your local engine takes over with the same folders and conversations, and hands back when the cloud returns.</p></div>
       <div class="cell"><h3>Plain <code>docent</code>, any terminal</h3><p>tapetum writes Docent's agent file, so every shell uses your boxes. After a reboot Docent reconnects on its own.</p></div>
-      <div class="cell"><h3>A k9s-style dashboard</h3><p><code>t5m</code> lists the models on your box: pick one, download it, describe it, read its logs. With the steps of <code>up</code>, your agent's API URL, and skins you can make your own.</p></div>
+      <div class="cell"><h3>Your own address</h3><p>Your sandbox answers at <code>&lt;hash&gt;.smartloop.ai</code>, the same from one sandbox to the next. Point Docent at it from another machine; <code>:newurl</code> makes a new one.</p></div>
       <div class="cell"><h3>Wakes by itself</h3><p>Sandbox paused because credit ran out or the cloud paused it? It wakes the next time Docent asks for something.</p></div>
       <div class="cell"><h3>Local any time</h3><p><code>DOCENT_LOCAL=1 docent</code> runs Docent on your own machine once, without touching the box.</p></div>
     </div>
@@ -410,12 +441,12 @@
 
   <section id="cost">
     <div class="split rev">
-      <div class="panel bill" role="img" aria-label="One hour on the default A100: $2.68 for the GPU, no per-token charges, $2.68 in total. Stopped, it costs $0.03 an hour for the disk.">
-        <div class="bhead"><span>One hour · GPU</span><span>a100 · Spot</span></div>
-        <div class="brow"><span><i class="on"></i>Running</span><span>1 h × $2.68</span><b>$2.68</b></div>
+      <div class="panel bill" role="img" aria-label="One hour on the default on-demand A100: $4.44 for the GPU, no per-token charges, $4.44 in total. Stopped, it costs $0.03 an hour for the disk.">
+        <div class="bhead"><span>One hour · GPU</span><span>a100-ondemand</span></div>
+        <div class="brow"><span><i class="on"></i>Running</span><span>1 h × $4.44</span><b>$4.44</b></div>
         <div class="brow"><span><i class="tok"></i>Per-token charges</span><span>however many tokens</span><b>$0.00</b></div>
-        <div class="btotal"><span>Total</span><b>$2.68</b></div>
-        <div class="bplans"><span>per hour</span><span>l4 <b>$0.54</b></span><span>a100-ondemand <b>$4.44</b></span><span>stopped <b>$0.03</b></span></div>
+        <div class="btotal"><span>Total</span><b>$4.44</b></div>
+        <div class="bplans"><span>per hour</span><span>on demand, never Spot</span><span>stopped <b>$0.03</b></span></div>
       </div>
       <div>
         <div class="label">Cost</div>
@@ -443,7 +474,7 @@
           <p class="ex">“I closed my laptop at six; by morning tapetum had the tests passing.”</p>
         </li>
       </ol>
-      <p class="ety"><b>Origin</b> Late Latin <i>tapetum</i>, “carpet, tapestry”, from Greek <i>tapēs</i>. <b>Short</b> <code>t5m</code>: t, five letters, m, as Kubernetes is k8s.</p>
+      <p class="ety"><b>Origin</b> Late Latin <i>tapetum</i>, “carpet, tapestry”, from Greek <i>tapēs</i>. <b>Short</b> <code>t5m</code>: t, five letters, m, as Kubernetes is k8s. Type either one: they are the same command.</p>
     </article>
   </section>
 

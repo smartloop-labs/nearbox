@@ -3,21 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>tapetum: your private neo cloud, in minutes</title>
-<meta name="description" content="Your private neo cloud: run large open models like Qwen4 35B and Gemma 4 12B on a GPU that's yours alone, from one terminal: t5m. Docent's agent keeps working in your sandbox when your laptop is closed.">
+<title>t5m: your private neo cloud, in minutes</title>
+<meta name="description" content="Your private neo cloud: t5m runs large open models like Qwen4 35B and Gemma 4 12B on a GPU that's yours alone. Docent codes on it out of the box, any OpenAI-compatible app can build on it, and it keeps working when your laptop is closed.">
 <link rel="canonical" href="https://tapetum.dev/">
 <meta property="og:url" content="https://tapetum.dev/">
-<meta property="og:title" content="tapetum: your private neo cloud, in minutes">
-<meta property="og:description" content="Run large open models on your own cloud GPU from one terminal, t5m. Qwen4 35B comes pre-installed, Gemma 4 12B is a key away. Private, yours alone, and it keeps working when your laptop is closed.">
+<meta property="og:title" content="t5m: your private neo cloud, in minutes">
+<meta property="og:description" content="Your own GPU and agent, run from one terminal. Docent codes on it out of the box, and any OpenAI-compatible app can build on it. Qwen4 35B pre-installed, Gemma 4 12B a key away. Private and yours alone.">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="tapetum">
+<meta property="og:site_name" content="t5m">
 <meta property="og:image" content="https://tapetum.dev/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="tapetum: Your private neo cloud, in minutes. Local AI, without the hardware.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="tapetum: your private neo cloud, in minutes">
-<meta name="twitter:description" content="Run large open models on your own cloud GPU from one terminal, t5m. Qwen4 35B comes pre-installed, Gemma 4 12B is a key away. Private, yours alone, and it keeps working when your laptop is closed.">
+<meta name="twitter:title" content="t5m: your private neo cloud, in minutes">
+<meta name="twitter:description" content="Your own GPU and agent, run from one terminal. Docent codes on it out of the box, and any OpenAI-compatible app can build on it. Qwen4 35B pre-installed, Gemma 4 12B a key away. Private and yours alone.">
 <meta name="twitter:image" content="https://tapetum.dev/og.png">
 <meta name="twitter:image:alt" content="tapetum: Your private neo cloud, in minutes. Local AI, without the hardware.">
 <meta name="theme-color" content="#07080b">
@@ -271,9 +271,10 @@
 <body>
 <div class="wrap">
   <nav>
-    <a class="brand" href="/"><img src="favicon.svg" width="22" height="22" alt="">tapetum</a>
+    <a class="brand" href="/"><img src="favicon.svg" width="22" height="22" alt="">t5m</a>
     <div class="links">
       <a href="#t5m">t5m</a>
+      <a class="hide-sm" href="#api">API</a>
       <a class="hide-sm" href="#local">Privacy</a>
       <a class="hide-sm" href="#how">How it works</a>
       <a class="hide-sm" href="#up">t5m up</a>
@@ -285,8 +286,8 @@
     <div>
       <div class="label">t5m v0.5.3 <span class="beta">Beta</span></div>
       <h1>Your private<br><em class="neo">neo</em> cloud,<br><span>in minutes.</span></h1>
-      <p class="tagline">Docent, coding on your own A100</p>
-      <p class="lede"><a class="u" href="https://smartloop.ai/docent/">Docent</a> is the coding agent in your terminal. <strong>t5m</strong> (tapetum, for short) brings up its GPU, its models and its logs in one terminal dashboard, and keeps it coding while your laptop is closed. You pay only while it runs.</p>
+      <p class="tagline">Docent, or any OpenAI app, on your own A100</p>
+      <p class="lede"><strong>t5m</strong> brings up a GPU and an agent that are yours alone, with their models, logs and URL in one terminal dashboard. <a class="u" href="https://smartloop.ai/docent/">Docent</a>, our coding agent, uses it out of the box and keeps coding while your laptop is closed. Anything that speaks the OpenAI API can build on it too. You pay only while it runs.</p>
       <div class="stats">
         <div><b>A100</b><span>40 GB, yours alone</span></div>
         <div><b>Qwen4 35B</b><span>pre-installed · Gemma 4 12B</span></div>
@@ -334,6 +335,24 @@
     </div>
   </section>
 
+  <section id="api">
+    <div class="label">OpenAI-compatible</div>
+    <h2>Docent codes on it.<br><span class="soft">Your app can build on it.</span></h2>
+    <p class="sub">Your agent speaks the OpenAI API, so the OpenAI SDK, or any tool that takes a base URL, works with your models on your GPU. On this machine <code>t5m</code> serves it at <code>localhost:38540</code> and adds your token; from anywhere else, use your sandbox's own address (<code>t5m url</code>) or a share link (<code>:share</code>).</p>
+    <div class="term">
+      <div class="bar"><span>Any OpenAI client</span><span>your box</span></div>
+<pre><span class="c"># the models on your box</span>
+<span class="p">$</span> curl localhost:38540/v1/models
+
+<span class="c"># chat with one of them</span>
+<span class="p">$</span> curl localhost:38540/v1/chat/completions -H 'Content-Type: application/json' \
+    -d '{"model": "gemma-4-12b", "messages": [{"role": "user", "content": "Hello"}]}'
+
+<span class="c"># or from Python, with the OpenAI SDK (t5m adds the real token)</span>
+client = OpenAI(base_url="http://localhost:38540/v1", api_key="t5m")</pre>
+    </div>
+  </section>
+
   <section id="local">
     <div class="split">
       <div>
@@ -343,9 +362,9 @@
         <a class="more" href="https://github.com/smartloop-labs/tapetum">It's open source: read the code <span aria-hidden="true">→</span></a>
       </div>
       <div class="panel flow" role="img" aria-label="Your laptop connects to your agent sandbox over HTTPS with your agent token; the sandbox connects to your GPU box over SSH. No model provider is involved.">
-        <div class="fnode you"><div class="fhead"><i></i>Your laptop</div><div class="fbody"><code>docent</code> · proxy on <code>127.0.0.1</code> only</div></div>
+        <div class="fnode you"><div class="fhead"><i></i>Your laptop</div><div class="fbody"><code>docent</code> or your app · proxy on <code>127.0.0.1</code> only</div></div>
         <div class="flink"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>HTTPS · your agent token</div>
-        <div class="fnode sb"><div class="fhead"><i></i>Agent sandbox</div><div class="fbody">Docent's agent · answers your token only</div></div>
+        <div class="fnode sb"><div class="fhead"><i></i>Agent sandbox</div><div class="fbody">your agent · answers your token only</div></div>
         <div class="flink"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>SSH</div>
         <div class="fnode gpu"><div class="fhead"><i></i>GPU box · A100</div><div class="fbody">Qwen4 35B, Gemma 4 12B · dedicated to you</div></div>
         <div class="ffoot"><span>Model providers</span><b>none</b></div>
@@ -371,7 +390,7 @@
   <section id="how">
     <div class="label">How it works</div>
     <h2>Your agent lives in the cloud.<br>Your laptop is optional.</h2>
-    <p class="sub">Docent has two halves: the UI you type into, and the agent that reads your code, calls the model and makes the edits. tapetum keeps the UI on your laptop and moves the agent to the sandbox and the model to the GPU box, so it carries on writing code when you close the lid. Open <code>docent</code> again from any terminal and pick up where it is.</p>
+    <p class="sub">Docent has two halves: the UI you type into, and the agent that reads your code, calls the model and makes the edits. t5m keeps the UI on your laptop and moves the agent to the sandbox and the model to the GPU box, so it carries on writing code when you close the lid. Open <code>docent</code> again from any terminal and pick up where it is.</p>
     <div class="pair">
       <div>
         <div class="label"><span class="dot"></span>Always on</div>
@@ -431,7 +450,7 @@
     <div class="grid">
       <div class="cell"><h3>Keeps coding without you</h3><p>The agent runs in the sandbox, not on your laptop. Close the lid, switch machines, come back later: the work kept going.</p></div>
       <div class="cell"><h3>Falls back to local</h3><p>If the sandbox can't answer, your local engine takes over with the same folders and conversations, and hands back when the cloud returns.</p></div>
-      <div class="cell"><h3>Plain <code>docent</code>, any terminal</h3><p>tapetum writes Docent's agent file, so every shell uses your boxes. After a reboot Docent reconnects on its own.</p></div>
+      <div class="cell"><h3>Plain <code>docent</code>, any terminal</h3><p>t5m writes Docent's agent file, so every shell uses your boxes. After a reboot Docent reconnects on its own.</p></div>
       <div class="cell"><h3>Your own address</h3><p>Your sandbox answers at <code>&lt;hash&gt;.smartloop.ai</code>, the same from one sandbox to the next. Point Docent at it from another machine; <code>:newurl</code> makes a new one.</p></div>
       <div class="cell"><h3>Wakes by itself</h3><p>Sandbox paused because credit ran out or the cloud paused it? It wakes the next time Docent asks for something.</p></div>
       <div class="cell"><h3>Local any time</h3><p><code>DOCENT_LOCAL=1 docent</code> runs Docent on your own machine once, without touching the box.</p></div>
@@ -470,16 +489,16 @@
         <li><span class="dom">Zoology</span> A mirror-like layer behind the retina in the eyes of cats and many other night animals. It reflects light back through the eye for a second pass, which is how a cat sees in near-darkness, and why its eyes shine green or gold when a light finds them at night. <span class="also">In full <i>tapetum lucidum</i>, "bright carpet".</span>
           <p class="ex">“The cat stayed in the shadows; only the tapetum gave it away.”</p>
         </li>
-        <li class="ours"><span class="dom">Computing</span> Your private neo cloud behind <code>docent</code>: an A100 running large open models and an always-on agent sandbox that keep writing code while you're away. Out of sight, doing the heavy lifting.
+        <li class="ours"><span class="dom">Computing</span> Your private neo cloud behind <code>docent</code> and your own apps: an A100 running large open models and an always-on agent sandbox that keep working while you're away. Out of sight, doing the heavy lifting.
           <p class="ex">“I closed my laptop at six; by morning tapetum had the tests passing.”</p>
         </li>
       </ol>
-      <p class="ety"><b>Origin</b> Late Latin <i>tapetum</i>, “carpet, tapestry”, from Greek <i>tapēs</i>. <b>Short</b> <code>t5m</code>: t, five letters, m, as Kubernetes is k8s. Type either one: they are the same command.</p>
+      <p class="ety"><b>Origin</b> Late Latin <i>tapetum</i>, “carpet, tapestry”, from Greek <i>tapēs</i>. <b>Short</b> <code>t5m</code>: t, five letters, m, as Kubernetes is k8s. It's the name we ship under; <code>tapetum</code> still works as the same command.</p>
     </article>
   </section>
 
   <footer>
-    <span>tapetum · <a href="https://smartloop.ai">Smartloop</a> · Apache-2.0</span>
+    <span>t5m · <a href="https://smartloop.ai">Smartloop</a> · Apache-2.0</span>
     <span><a href="https://github.com/smartloop-labs/tapetum">GitHub</a> · <a href="https://github.com/smartloop-labs/tapetum#readme">Docs</a> · <a href="https://github.com/smartloop-labs/tapetum/releases">Releases</a></span>
   </footer>
 </div>

@@ -286,7 +286,7 @@
     <div>
       <div class="label">t5m v0.5.3 <span class="beta">Beta</span></div>
       <h1>Your private<br><em class="neo">neo</em> cloud,<br><span>in minutes.</span></h1>
-      <p class="tagline">Docent, or any OpenAI app, on your own A100</p>
+      <p class="tagline">Docent and the OpenAI SDK, on your own A100</p>
       <p class="lede"><strong>t5m</strong> brings up a GPU and an agent that are yours alone, with their models, logs and URL in one terminal dashboard. <a class="u" href="https://smartloop.ai/docent/">Docent</a>, our coding agent, uses it out of the box and keeps coding while your laptop is closed. Anything that speaks the OpenAI API can build on it too. You pay only while it runs.</p>
       <div class="stats">
         <div><b>A100</b><span>40 GB, yours alone</span></div>
@@ -336,9 +336,9 @@
   </section>
 
   <section id="api">
-    <div class="label">OpenAI-compatible</div>
+    <div class="label">OpenAI-compatible API</div>
     <h2>Docent codes on it.<br><span class="soft">Your app can build on it.</span></h2>
-    <p class="sub">Your agent speaks the OpenAI API, so the OpenAI SDK, or any tool that takes a base URL, works with your models on your GPU. On this machine <code>t5m</code> serves it at <code>localhost:38540</code> and adds your token; from anywhere else, use your sandbox's own address (<code>t5m url</code>) or a share link (<code>:share</code>).</p>
+    <p class="sub">Same <code>/v1/chat/completions</code> as OpenAI. Keep the OpenAI SDK, change the <code>base_url</code>, and your code runs on your models, on your GPU. On this machine <code>t5m</code> serves it at <code>localhost:38540</code> and adds your token; from anywhere else, use your sandbox's own address (<code>t5m url</code>) or a share link (<code>:share</code>).</p>
     <div class="term">
       <div class="bar"><span>Any OpenAI client</span><span>your box</span></div>
 <pre><span class="c"># the models on your box</span>
@@ -348,8 +348,15 @@
 <span class="p">$</span> curl localhost:38540/v1/chat/completions -H 'Content-Type: application/json' \
     -d '{"model": "gemma-4-12b", "messages": [{"role": "user", "content": "Hello"}]}'
 
-<span class="c"># or from Python, with the OpenAI SDK (t5m adds the real token)</span>
-client = OpenAI(base_url="http://localhost:38540/v1", api_key="t5m")</pre>
+<span class="c"># or from Python, with the OpenAI SDK</span>
+from openai import OpenAI
+
+client = OpenAI(base_url="http://localhost:38540/v1", api_key="t5m")  <span class="c"># t5m adds your real token</span>
+reply = client.chat.completions.create(
+    model="gemma-4-12b",
+    messages=[{"role": "user", "content": "Hello"}],
+)
+print(reply.choices[0].message.content)</pre>
     </div>
   </section>
 

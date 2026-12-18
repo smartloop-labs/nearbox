@@ -234,16 +234,18 @@ const TAPETUM = process.env.TAPETUM_BIN || join(HOME_DIR, "bin", "tapetum"); // 
 const VERSION = (() => {
   try { return JSON.parse(readFileSync(join(import.meta.dirname, "..", "package.json"), "utf8")).version as string; } catch { return "?"; }
 })();
-/** A GPU plan; from the API's plan list when it answers, else this list. */
+/**
+ * A GPU plan; from the API's plan list when it answers, else this list. On
+ * demand only: a sandbox's box is never Spot (the API maps a Spot name, like
+ * a100, to the same GPU on demand).
+ */
 type Plan = { name: string; gpu: string; price: string; stopped: string; status: string };
 let plans: Plan[] = [
-  { name: "a100", gpu: "A100 40 GB (Spot)", price: "", stopped: "", status: "" },
-  { name: "l4", gpu: "L4 24 GB (Spot)", price: "", stopped: "", status: "" },
-  { name: "t4", gpu: "Tesla T4 16 GB (Spot)", price: "", stopped: "", status: "" },
-  { name: "l4-ondemand", gpu: "L4 24 GB", price: "", stopped: "", status: "" },
   { name: "a100-ondemand", gpu: "A100 40 GB", price: "", stopped: "", status: "" },
+  { name: "l4-ondemand", gpu: "L4 24 GB", price: "", stopped: "", status: "" },
+  { name: "t4-ondemand", gpu: "Tesla T4 16 GB", price: "", stopped: "", status: "" },
 ];
-let plan = process.env.TAPETUM_PLAN || "a100";
+let plan = process.env.TAPETUM_PLAN || "a100-ondemand";
 /** The highlighted row of the Plans view. */
 let planSel = 0;
 /** Plans that can't be created yet ("coming soon") can't be picked. */
@@ -253,9 +255,9 @@ async function loadPlans(): Promise<void> {
   try {
     const r = await api<{ plans?: { id: string; label?: string; spot?: boolean; hourly_usd?: number; stopped_hourly_usd?: number; status?: string }[] }>("GET", "/v1/sandbox/plans");
     const money = (v: unknown) => (typeof v === "number" ? `$${v.toFixed(2)}` : "");
-    const rows = (r.plans ?? []).filter((p) => !/TPU/i.test(p.label ?? "")).map((p) => ({
+    const rows = (r.plans ?? []).filter((p) => !p.spot && !/TPU/i.test(p.label ?? "")).map((p) => ({
       name: p.id,
-      gpu: `${(p.label ?? "").replace(/^1x NVIDIA /, "").split(",")[0]}${p.spot ? " (Spot)" : ""}`,
+      gpu: (p.label ?? "").replace(/^1x NVIDIA /, "").split(",")[0],
       price: money(p.hourly_usd),
       stopped: money(p.stopped_hourly_usd),
       status: p.status === "available" ? "" : p.status === "elsewhere" ? "other regions" : (p.status ?? ""),
@@ -1118,7 +1120,7 @@ function plansBody(w: number): { head: string; inner: string[] } {
     const text = " " + layoutRow(r, widths);
     inner.push(i === planSel ? band(S.cursorBg, S.cursorFg, fit(text, w)) : selectable(plans[i]) ? fg(plans[i].name === plan ? S.rowOk : S.rowInfo, text) : fg(S.rowDim, text));
   });
-  inner.push("", dim(" Spot is cheaper but can be stopped at any time (disk kept); -ondemand isn't."));
+  inner.push("", dim(" On demand only: a box is never Spot, so Google can't reclaim it mid-run."));
   if (!plans.some((p) => p.price)) inner.push(dim(" (prices not available yet)"));
   return { head: title("Plans", "gpu", plans.length), inner };
 }

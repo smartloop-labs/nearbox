@@ -44,7 +44,7 @@ without tapetum.
 
 ```sh
 tapetum login        # sign in to smartloop (opens your browser, confirm the code)
-tapetum up           # an A100 by default; or pick a plan: tapetum up l4
+tapetum up           # an on-demand A100 by default; or pick a plan: tapetum up l4-ondemand
 docent               # runs on the cloud agent
 tapetum down         # delete the sandbox and the GPU box
 ```
@@ -139,8 +139,9 @@ kept disk. `tapetum down` when you're done.
 
 ## Notes
 
-- **GPU:** an A100 by default. Pick another with `tapetum up <plan>`.
-- **Spot reclaims:** plain `a100` is Spot (cheaper, can be reclaimed with short
-  notice; the disk is kept). For an unattended run use `tapetum up a100-ondemand`.
+- **GPU:** an on-demand A100 by default. Pick another with `tapetum up <plan>`.
+- **On demand only:** the GPU box is never Spot, so Google can't reclaim it
+  mid-run. A Spot plan's name (`a100`, `l4`) gets the same GPU on demand;
+  GPUs sold only as Spot (H100, TPUs) aren't offered.
 - **Docent sign-in:** local models need none. For smartloop's cloud features,
   `/login` in `docent` once.

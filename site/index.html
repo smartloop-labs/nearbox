@@ -346,14 +346,14 @@
 
 <span class="c"># chat with one of them</span>
 <span class="p">$</span> curl localhost:38540/v1/chat/completions -H 'Content-Type: application/json' \
-    -d '{"model": "gemma-4-12b", "messages": [{"role": "user", "content": "Hello"}]}'
+    -d '{"model": "auto", "messages": [{"role": "user", "content": "Hello"}]}'
 
 <span class="c"># or from Python, with the OpenAI SDK</span>
 from openai import OpenAI
 
 client = OpenAI(base_url="http://localhost:38540/v1", api_key="t5m")  <span class="c"># t5m adds your real token</span>
 reply = client.chat.completions.create(
-    model="gemma-4-12b",
+    model="auto",  <span class="c"># the orchestration picks the model</span>
     messages=[{"role": "user", "content": "Hello"}],
 )
 print(reply.choices[0].message.content)</pre>

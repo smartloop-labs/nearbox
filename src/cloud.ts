@@ -53,6 +53,8 @@ export interface Sandbox {
   share_url?: string | null;
   /** Its URL answers without the agent token (tapetum open). */
   open?: boolean;
+  /** The account's own address, https://<hash>.smartloop.ai: no token, from any machine. */
+  url?: string | null;
   progress: string | null;
   error: string | null;
 }
@@ -73,6 +75,14 @@ export async function share(off = false): Promise<string | null> {
  */
 export async function openSandbox(open: boolean): Promise<{ open: boolean; applied: boolean }> {
   return api<{ open: boolean; applied: boolean }>("POST", "/v1/sandbox/open", { open });
+}
+
+/**
+ * A new address for the account's sandbox (https://<hash>.smartloop.ai); the
+ * old one stops answering. Null until the sandbox has set its address up.
+ */
+export async function newUrl(): Promise<string | null> {
+  return (await api<{ url: string | null }>("POST", "/v1/sandbox/url")).url;
 }
 
 /** An error already shown to the user (as a [FAILED] line). */
@@ -653,6 +663,18 @@ async function main(): Promise<void> {
       console.log(url);
       return console.error("Anyone with this link can use your agent (billed to you). A new one: tapetum share; off: tapetum share off");
     }
+    case "url": {
+      if (args[0] === "new") {
+        const url = await newUrl();
+        console.log(url ?? "A new address is saved: your sandbox answers at it once it has started.");
+        return console.error("The old address no longer answers.");
+      }
+      const cur = await getSandbox();
+      const url = cur?.sandbox.url;
+      if (!url) return console.error(cur ? "Your sandbox has no address yet: it gets one as it starts." : "No sandbox: tapetum up");
+      console.log(url);
+      return console.error("Your agent from any machine, no token (billed to you). A new one: tapetum url new");
+    }
     case "proxy": {
       const cloud = load<Cloud>(CLOUD_FILE);
       if (!cloud) throw new Error("no sandbox to connect to; run: tapetum up");
@@ -660,7 +682,7 @@ async function main(): Promise<void> {
       return serveProxy(cloud);
     }
     default:
-      console.error("Usage: tsx src/cloud.ts <login|logout|up|status|stop|down|open [off]|share [off]|token|proxy [--detach]>");
+      console.error("Usage: tsx src/cloud.ts <login|logout|up|status|stop|down|open [off]|share [off]|url [new]|token|proxy [--detach]>");
       process.exit(2);
   }
 }

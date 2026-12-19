@@ -199,7 +199,7 @@
   footer a:hover { color: var(--ink); }
 
   /* hero stats */
-  .stats { display: flex; gap: 34px; margin: 0 0 30px; }
+  .stats { display: flex; gap: 48px; margin: 0 0 46px; }
   .stats b { display: block; font-size: 22px; font-weight: 650; letter-spacing: -0.02em; line-height: 1.2; }
   .stats span { font: 12px var(--mono); color: var(--faint); }
   .stats code { color: var(--dim); }
@@ -515,6 +515,7 @@ print(reply.choices[0].message.content)</pre>
     const wrap = canvas.parentElement;
     const ctx = canvas.getContext("2d");
     const tags = [...wrap.querySelectorAll(".tag")];
+    const headline = document.querySelector(".hero h1");
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const rad = (d) => (d * Math.PI) / 180;
 
@@ -671,7 +672,14 @@ print(reply.choices[0].message.content)</pre>
         if (!tag) return;
         const OFF = W < 480 ? OFF_NARROW : OFF_WIDE;
         const half = tag.offsetWidth / 2 + 2;
-        tag.style.left = `${Math.max(half, Math.min(W - half, x + OFF[i][0]))}px`; tag.style.top = `${y + OFF[i][1]}px`; tag.style.opacity = vis ? Math.min(1, 0.3 + z * 1.5) : 0;
+        let tx = Math.max(half, Math.min(W - half, x + OFF[i][0]));
+        const ty = y + OFF[i][1];
+        // never over the headline: a tag level with it moves right of its last letter
+        if (headline) {
+          const wr = wrap.getBoundingClientRect(), hr = headline.getBoundingClientRect();
+          if (ty > hr.top - wr.top - 12 && ty < hr.bottom - wr.top + 12) tx = Math.max(tx, hr.right - wr.left + 16 + half);
+        }
+        tag.style.left = `${tx}px`; tag.style.top = `${ty}px`; tag.style.opacity = vis ? Math.min(1, 0.3 + z * 1.5) : 0;
       });
 
       showHover(); // defined below; draw first runs on the next frame
